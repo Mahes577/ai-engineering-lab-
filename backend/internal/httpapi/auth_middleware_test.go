@@ -35,7 +35,9 @@ func TestAuthMiddlewareAcceptsValidAccessToken(t *testing.T) {
   Issuer:"ai-engineering-lab",Subject:uid.String(),ID:uuid.NewString(),
   IssuedAt:jwt.NewNumericDate(time.Now()),ExpiresAt:jwt.NewNumericDate(time.Now().Add(time.Minute)),
  }}
- token,err:=jwt.NewWithClaims(jwt.SigningMethodHS256,claims).SignedString(secret)
+ signed:=jwt.NewWithClaims(jwt.SigningMethodHS256,claims)
+ signed.Header["kid"]="legacy"
+ token,err:=signed.SignedString(secret)
  if err!=nil {t.Fatal(err)}
  r:=gin.New()
  r.GET("/protected",authMiddleware(service),func(c *gin.Context){if currentUser(c)!=uid{t.Errorf("unexpected authenticated user")};c.Status(http.StatusNoContent)})
