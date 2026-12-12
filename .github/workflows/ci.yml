@@ -34,7 +34,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.22"
-      - run: go mod tidy
+      - name: Resolve Go dependencies
+        run: go mod tidy
         working-directory: backend
       - name: Apply PostgreSQL migrations
         run: go run ./cmd/migrate up
@@ -46,21 +47,7 @@ jobs:
         run: go run ./cmd/migrate up
         working-directory: backend
       - name: Verify concurrent manager-removal regression independently
-        run: go test -race ./internal/integration -run '^TestConcurrentManagerRemovalRetainsExactlyOneActiveManager  frontend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - run: npm install
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run build
- -count=1 -v
+        run: go test -race ./internal/integration -run 'TestConcurrentManagerRemovalRetainsExactlyOneActiveManager' -count=1 -v
         working-directory: backend
       - name: Run complete Go race-enabled test suite
         run: go test -race ./...
@@ -78,7 +65,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - run: npm install
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run build
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Lint frontend
+        run: npm run lint
+      - name: Typecheck frontend
+        run: npm run typecheck
+      - name: Build frontend
+        run: npm run build
