@@ -71,16 +71,29 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       });
 
       if (response.status === 401 && refresh) {
-        const renewed = await renewSession(refresh);
-        const nextAccess = renewed?.data?.access_token;
-        const nextRefresh = renewed?.data?.refresh_token;
-        if (nextAccess && nextRefresh) {
-          access = nextAccess;
-          refresh = nextRefresh;
+        // Another navigation may already have rotated this refresh token.
+        // Reuse the newest stored pair instead of replaying the old token.
+        const latestAccess = sessionStorage.getItem("ail_access_token");
+        const latestRefresh = sessionStorage.getItem("ail_refresh_token");
+        if (latestAccess && latestRefresh && latestRefresh !== refresh) {
+          access = latestAccess;
+          refresh = latestRefresh;
           response = await fetch("/api/backend/v1/users/me", {
             headers: { Authorization: `Bearer ${access}` },
             cache: "no-store",
           });
+        } else {
+          const renewed = await renewSession(refresh);
+          const nextAccess = renewed?.data?.access_token;
+          const nextRefresh = renewed?.data?.refresh_token;
+          if (nextAccess && nextRefresh) {
+            access = nextAccess;
+            refresh = nextRefresh;
+            response = await fetch("/api/backend/v1/users/me", {
+              headers: { Authorization: `Bearer ${access}` },
+              cache: "no-store",
+            });
+          }
         }
       }
 
