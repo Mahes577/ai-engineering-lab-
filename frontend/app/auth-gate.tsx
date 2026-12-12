@@ -75,11 +75,12 @@ export function SignOutButton() {
   const router = useRouter();
   async function signOut() {
     const refreshToken = sessionStorage.getItem("ail_refresh_token");
+    const accessToken = sessionStorage.getItem("ail_access_token");
     if (refreshToken) {
       try {
         await fetch("/api/backend/v1/auth/logout", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken ?? ""}` },
           body: JSON.stringify({ refresh_token: refreshToken }),
         });
       } catch { /* Local session is cleared even if the API is unavailable. */ }
