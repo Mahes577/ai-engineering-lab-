@@ -47,6 +47,20 @@ func TestEmailVerificationRequiredAndSingleUse(t *testing.T) {
  if verified.EmailVerifiedAt==nil { t.Fatal("verified timestamp was not persisted") }
 }
 
+
+func TestEmailVerificationResendRevokesPreviousToken(t *testing.T) {
+ a,_,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ email:=uuid.NewString()+"@example.test"
+ _,firstToken,err:=a.Register(ctx,email,"Resend User","correct-horse-battery-123")
+ if err!=nil { t.Fatal(err) }
+ _,secondToken,found,err:=a.ResendVerification(ctx,email)
+ if err!=nil||!found { t.Fatalf("expected pending account resend: found=%v err=%v",found,err) }
+ if err=a.VerifyEmail(ctx,firstToken);err!=auth.ErrInvalidVerificationToken { t.Fatalf("old token should be revoked: %v",err) }
+ if err=a.VerifyEmail(ctx,secondToken);err!=nil { t.Fatalf("new token should verify: %v",err) }
+ if _,_,found,err=a.ResendVerification(ctx,email);err!=nil||found { t.Fatalf("verified account should not receive a new token: found=%v err=%v",found,err) }
+ if _,_,found,err=a.ResendVerification(ctx,uuid.NewString()+"@example.test");err!=nil||found { t.Fatalf("unknown account should not be disclosed: found=%v err=%v",found,err) }
+}
+
 func TestIdentityRegistrationLoginJWTAndRefreshRotation(t *testing.T) {
  a,_,_,closeDB:=testServices(t); defer closeDB(); ctx:=context.Background()
  u,_:=newIdentity(t,a)
