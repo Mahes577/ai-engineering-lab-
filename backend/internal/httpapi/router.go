@@ -44,6 +44,7 @@ func NewRouter(cfg config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engin
 	p.GET("/organizations", listOrganizationsHandler(o))
 	p.GET("/organizations/:orgID", requirePermission(o, organization.PermissionOrganizationView), getOrganizationHandler(o))
 	p.PATCH("/organizations/:orgID", requirePermission(o, organization.PermissionOrganizationManage), updateOrganizationHandler(o))
+	p.GET("/organizations/:orgID/members/me", currentMemberHandler(o))
 	p.GET("/organizations/:orgID/members", requirePermission(o, organization.PermissionMembersView), listMembersHandler(o))
 	p.PATCH("/organizations/:orgID/members/:userID/permissions", requirePermission(o, organization.PermissionMembersManage), setPermissionsHandler(o))
 	p.DELETE("/organizations/:orgID/members/:userID", requirePermission(o, organization.PermissionMembersManage), removeMemberHandler(o))
