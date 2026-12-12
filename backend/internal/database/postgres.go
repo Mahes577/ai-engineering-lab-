@@ -1,0 +1,3 @@
+package database
+import("context";"fmt";"time";"github.com/jackc/pgx/v5/pgxpool")
+func NewPool(ctx context.Context,dsn string)(*pgxpool.Pool,error){cfg,e:=pgxpool.ParseConfig(dsn);if e!=nil{return nil,fmt.Errorf("parse database config: %w",e)};cfg.MaxConns=20;cfg.MinConns=2;cfg.MaxConnLifetime=time.Hour;cfg.MaxConnIdleTime=15*time.Minute;p,e:=pgxpool.NewWithConfig(ctx,cfg);if e!=nil{return nil,fmt.Errorf("create database pool: %w",e)};ping,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel();if e=p.Ping(ping);e!=nil{p.Close();return nil,fmt.Errorf("ping database: %w",e)};return p,nil}

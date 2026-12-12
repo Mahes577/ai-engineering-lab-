@@ -1,0 +1,3 @@
+package main
+import("database/sql";"log";"os";_ "github.com/jackc/pgx/v5/stdlib";"github.com/pressly/goose/v3")
+func main(){dsn:=os.Getenv("DATABASE_URL");if dsn==""{log.Fatal("DATABASE_URL is required")};db,e:=sql.Open("pgx",dsn);if e!=nil{log.Fatal(e)};defer db.Close();if e=goose.SetDialect("postgres");e!=nil{log.Fatal(e)};cmd:="up";if len(os.Args)>1{cmd=os.Args[1]};switch cmd{case "up":e=goose.Up(db,"migrations");case "down":e=goose.Down(db,"migrations");case "status":e=goose.Status(db,"migrations");default:log.Fatalf("unsupported migration command %q (use up, down, or status)",cmd)};if e!=nil{log.Fatal(e)}}
