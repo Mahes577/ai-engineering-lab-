@@ -28,7 +28,9 @@ func newIdentity(t *testing.T,a *auth.Service)(auth.User,auth.TokenPair) {
  u,verificationToken,err:=a.Register(context.Background(),uuid.NewString()+"@example.test","Integration User","correct-horse-battery-123")
  if err!=nil { t.Fatal(err) }
  if err=a.VerifyEmail(context.Background(),verificationToken);err!=nil { t.Fatal(err) }
- return u,auth.TokenPair{}
+ verifiedUser,pair,err:=a.Login(context.Background(),u.Email,"correct-horse-battery-123")
+ if err!=nil { t.Fatal(err) }
+ return verifiedUser,pair
 }
 
 func TestEmailVerificationRequiredAndSingleUse(t *testing.T) {
