@@ -20,10 +20,15 @@ func NewRouter(cfg config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engin
 	r := gin.New()
 	r.Use(gin.Recovery(), securityHeaders(), requestLogger(log))
 	a := auth.NewServiceWithKeys(auth.NewRepository(db), cfg.JWTActiveKeyID, cfg.JWTVerificationKeys, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	var emailSender auth.VerificationEmailSender
+	if cfg.SMTPHost != "" {
+		emailSender = auth.NewSMTPEmailSender(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom, cfg.AppBaseURL)
+	}
 	o := organization.NewService(organization.NewRepository(db))
 	api := r.Group("/api/v1")
 	api.Use(requestBodyLimit())
-	api.POST("/auth/register", newIPRateLimiter(5, time.Minute).middleware(), registerHandler(a))
+	api.POST("/auth/register", newIPRateLimiter(5, time.Minute).middleware(), registerHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
+	api.POST("/auth/verify-email", newIPRateLimiter(10, time.Minute).middleware(), verifyEmailHandler(a))
 	api.POST("/auth/login", newIPRateLimiter(5, time.Minute).middleware(), loginHandler(a))
 	api.POST("/auth/refresh", newIPRateLimiter(30, time.Minute).middleware(), refreshHandler(a))
 	p := api.Group("")
