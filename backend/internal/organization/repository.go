@@ -202,3 +202,29 @@ func (r *Repository) RevokeInvitation(ctx context.Context,actor,org,invitation u
 }
 
 func TokenHash(t string)[]byte{s:=sha256.Sum256([]byte(t));return s[:]}
+
+
+func (r *Repository) InvitationsAuthorized(ctx context.Context,actor,org uuid.UUID)([]Invitation,error) {
+ tx,e:=r.db.Begin(ctx);if e!=nil{return nil,e};defer tx.Rollback(ctx)
+ if e=lockOrganization(ctx,tx,org);e!=nil{return nil,e}
+ allowed,e:=actorHasPermission(ctx,tx,actor,org,PermissionMembersManage);if e!=nil{return nil,e}
+ if !allowed{return nil,ErrForbidden}
+ rows,e:=tx.Query(ctx,`
+SELECT i.id,i.organization_id,i.email,i.expires_at,i.created_at,
+ CASE WHEN i.accepted_at IS NOT NULL THEN 'accepted'
+      WHEN i.revoked_at IS NOT NULL THEN 'revoked'
+      WHEN i.expires_at<=NOW() THEN 'expired'
+      ELSE 'pending' END,
+ COALESCE(array_agg(p.permission) FILTER (WHERE p.permission IS NOT NULL),'{}')
+FROM organization_invitations i
+LEFT JOIN organization_invitation_permissions p ON p.invitation_id=i.id
+WHERE i.organization_id=$1
+GROUP BY i.id
+ORDER BY i.created_at DESC`,org)
+ if e!=nil{return nil,e}
+ out:=[]Invitation{}
+ for rows.Next(){var i Invitation;if e=rows.Scan(&i.ID,&i.OrganizationID,&i.Email,&i.ExpiresAt,&i.CreatedAt,&i.Status,&i.Permissions);e!=nil{rows.Close();return nil,e};out=append(out,i)}
+ if e=rows.Err();e!=nil{rows.Close();return nil,e};rows.Close()
+ if e=tx.Commit(ctx);e!=nil{return nil,e}
+ return out,nil
+}
