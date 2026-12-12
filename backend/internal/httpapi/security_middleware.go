@@ -7,6 +7,8 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,13 +59,18 @@ type ipRateLimiter struct {
 	limit    int
 	window   time.Duration
 	now      func() time.Time
+	trustedProxies []netip.Prefix
 }
 
 // newIPRateLimiter uses the direct TCP peer address, not caller-controlled
 // X-Forwarded-For headers. Put a trusted rate-limiting proxy in front when
 // deploying multiple API instances or when client IPs must be forwarded.
-func newIPRateLimiter(limit int, window time.Duration) *ipRateLimiter {
-	return &ipRateLimiter{windows: make(map[string]rateWindow), limit: limit, window: window, now: time.Now}
+func newIPRateLimiter(limit int, window time.Duration, trustedProxySets ...[]netip.Prefix) *ipRateLimiter {
+	limiter := &ipRateLimiter{windows: make(map[string]rateWindow), limit: limit, window: window, now: time.Now}
+	if len(trustedProxySets) > 0 {
+		limiter.trustedProxies = append([]netip.Prefix(nil), trustedProxySets[0]...)
+	}
+	return limiter
 }
 
 func directPeerIP(c *gin.Context) string {
@@ -77,10 +84,40 @@ func directPeerIP(c *gin.Context) string {
 	return "unknown"
 }
 
+func trustedProxy(addr netip.Addr, prefixes []netip.Prefix) bool {
+	addr = addr.Unmap()
+	for _, prefix := range prefixes {
+		if prefix.Contains(addr) { return true }
+	}
+	return false
+}
+
+// rateLimitClientIP trusts X-Forwarded-For only when the TCP peer belongs to
+// an explicitly configured trusted proxy range. It walks from the nearest
+// proxy toward the client, stopping at the first untrusted address.
+func rateLimitClientIP(c *gin.Context, trustedProxies []netip.Prefix) string {
+	peerHost, _, err := net.SplitHostPort(c.Request.RemoteAddr)
+	if err != nil { peerHost = c.Request.RemoteAddr }
+	peer, err := netip.ParseAddr(peerHost)
+	if err != nil { return directPeerIP(c) }
+	peer = peer.Unmap()
+	if !trustedProxy(peer, trustedProxies) { return peer.String() }
+
+	current := peer
+	forwarded := strings.Split(c.GetHeader("X-Forwarded-For"), ",")
+	for i := len(forwarded) - 1; i >= 0; i-- {
+		if !trustedProxy(current, trustedProxies) { break }
+		candidate, parseErr := netip.ParseAddr(strings.TrimSpace(forwarded[i]))
+		if parseErr != nil { break }
+		current = candidate.Unmap()
+	}
+	return current.String()
+}
+
 func (l *ipRateLimiter) middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		now := l.now()
-		key := directPeerIP(c)
+		key := rateLimitClientIP(c, l.trustedProxies)
 		l.mu.Lock()
 		// Opportunistic cleanup keeps the map bounded by active clients.
 		for ip, entry := range l.windows {
