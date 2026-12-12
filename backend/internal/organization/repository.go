@@ -9,9 +9,11 @@ import (
  "github.com/google/uuid"
  "github.com/jackc/pgx/v5"
  "github.com/jackc/pgx/v5/pgxpool"
+ "github.com/jackc/pgx/v5/pgconn"
 )
 
 var ErrNotFound = errors.New("record not found")
+var ErrConflict = errors.New("organization already exists")
 var ErrLastManager = errors.New("organization must retain at least one manager")
 var ErrInvalidInvitation = errors.New("invitation is invalid or expired")
 var ErrForbidden = errors.New("insufficient organization permission")
@@ -25,7 +27,7 @@ func (r *Repository) Create(ctx context.Context,creator uuid.UUID,name,slug stri
  tx,e:=r.db.Begin(ctx); if e!=nil{return Organization{},e}; defer tx.Rollback(ctx)
  var o Organization
  e=tx.QueryRow(ctx,`INSERT INTO organizations(id,name,slug,created_by) VALUES($1,$2,$3,$4) RETURNING id,name,slug,created_by,created_at,updated_at`,uuid.New(),name,slug,creator).Scan(&o.ID,&o.Name,&o.Slug,&o.CreatedBy,&o.CreatedAt,&o.UpdatedAt)
- if e!=nil{return Organization{},e}
+ if e!=nil{var pe *pgconn.PgError;if errors.As(e,&pe)&&pe.Code=="23505"{return Organization{},ErrConflict};return Organization{},e}
  mid:=uuid.New()
  if _,e=tx.Exec(ctx,`INSERT INTO organization_memberships(id,organization_id,user_id) VALUES($1,$2,$3)`,mid,o.ID,creator);e!=nil{return Organization{},e}
  ps:=[]string{PermissionOrganizationView,PermissionOrganizationManage,PermissionMembersView,PermissionMembersInvite,PermissionMembersManage,PermissionProjectsManage,PermissionAssessmentsManage,PermissionReportsView}
