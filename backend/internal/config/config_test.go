@@ -1,7 +1,11 @@
 package config
 import "testing"
-func validEnv(t *testing.T){t.Helper();t.Setenv("API_PORT","8080");t.Setenv("APP_ENV","test");t.Setenv("LOG_LEVEL","info");t.Setenv("DATABASE_URL","postgres://test:test@localhost:5432/test?sslmode=disable");t.Setenv("JWT_SECRET","0123456789abcdef0123456789abcdef");t.Setenv("ACCESS_TOKEN_TTL","15m");t.Setenv("REFRESH_TOKEN_TTL","720h")}
-func TestLoadValidConfiguration(t *testing.T){validEnv(t);c,e:=Load();if e!=nil{t.Fatal(e)};if c.Port!="8080"||c.AccessTokenTTL.String()!="15m0s"{t.Fatalf("unexpected config: %+v",c)}}
+const k1="3031323334353637383961626364656630313233343536373839616263646566"
+const k2="6665646362613938373635343332313066656463626139383736353433323130"
+func validEnv(t *testing.T){t.Helper();t.Setenv("API_PORT","8080");t.Setenv("APP_ENV","test");t.Setenv("LOG_LEVEL","info");t.Setenv("DATABASE_URL","postgres://test:test@localhost:5432/test?sslmode=disable");t.Setenv("JWT_ACTIVE_KID","v2");t.Setenv("JWT_SIGNING_KEYS_JSON",`{"v1":"`+k1+`","v2":"`+k2+`"}`);t.Setenv("ACCESS_TOKEN_TTL","15m");t.Setenv("REFRESH_TOKEN_TTL","720h")}
+func TestLoadValidConfiguration(t *testing.T){validEnv(t);c,e:=Load();if e!=nil{t.Fatal(e)};if c.JWTActiveKeyID!="v2"||len(c.JWTVerificationKeys)!=2{t.Fatalf("unexpected keyring: %+v",c)}}
 func TestLoadRejectsMissingDatabaseURL(t *testing.T){validEnv(t);t.Setenv("DATABASE_URL","");if _,e:=Load();e==nil{t.Fatal("expected DATABASE_URL validation error")}}
-func TestLoadRejectsShortJWTSecret(t *testing.T){validEnv(t);t.Setenv("JWT_SECRET","short");if _,e:=Load();e==nil{t.Fatal("expected JWT_SECRET validation error")}}
+func TestLoadRejectsMissingActiveKey(t *testing.T){validEnv(t);t.Setenv("JWT_ACTIVE_KID","");if _,e:=Load();e==nil{t.Fatal("expected missing active key error")}}
+func TestLoadRejectsUnknownActiveKey(t *testing.T){validEnv(t);t.Setenv("JWT_ACTIVE_KID","unknown");if _,e:=Load();e==nil{t.Fatal("expected unknown active key error")}}
+func TestLoadRejectsShortKey(t *testing.T){validEnv(t);t.Setenv("JWT_SIGNING_KEYS_JSON",`{"v2":"abcd"}`);if _,e:=Load();e==nil{t.Fatal("expected short key error")}}
 func TestLoadRejectsInvalidLogLevel(t *testing.T){validEnv(t);t.Setenv("LOG_LEVEL","verbose");if _,e:=Load();e==nil{t.Fatal("expected LOG_LEVEL validation error")}}
