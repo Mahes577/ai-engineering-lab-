@@ -40,7 +40,7 @@ func requestBodyLimit() gin.HandlerFunc {
 			return
 		}
 		if c.Request.Body != nil {
-			c.Request.Body = http.MaxBytesReader(c.Writer, limitedRequestBody{ReadCloser: c.Request.Body, ctx: c}, maxRequestBodyBytes)
+			c.Request.Body = limitedRequestBody{ReadCloser: http.MaxBytesReader(c.Writer, c.Request.Body, maxRequestBodyBytes), ctx: c}
 		}
 		c.Next()
 	}
