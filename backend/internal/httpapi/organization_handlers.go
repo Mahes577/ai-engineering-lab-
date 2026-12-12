@@ -27,3 +27,14 @@ func revokeInvitationHandler(s *organization.Service)gin.HandlerFunc{return func
  default:fail(c,500,"internal_error","Unable to revoke invitation.")
  }
 }}
+
+func listInvitationsHandler(s *organization.Service)gin.HandlerFunc{return func(c *gin.Context){
+ org,ok:=parseID(c,"orgID");if !ok{return}
+ items,err:=s.InvitationsAuthorized(c.Request.Context(),currentUser(c),org)
+ switch {
+ case err==nil:respond(c,200,items)
+ case errors.Is(err,organization.ErrForbidden):fail(c,403,"forbidden","You cannot view invitations in this organization.")
+ case errors.Is(err,organization.ErrNotFound):fail(c,404,"not_found","Organization was not found.")
+ default:fail(c,500,"internal_error","Unable to list invitations.")
+ }
+}}
