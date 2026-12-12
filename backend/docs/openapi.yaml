@@ -87,6 +87,13 @@ paths:
       summary: Rename organization (organization.manage)
       responses:
         "200": {description: Updated organization}
+  /api/v1/organizations/{orgID}/members/me:
+    get:
+      security: [{bearerAuth: []}]
+      summary: Read current membership and own permissions
+      responses:
+        "200": {description: Current active membership}
+        "404": {description: Active membership not found}
   /api/v1/organizations/{orgID}/members:
     get:
       security: [{bearerAuth: []}]
