@@ -78,7 +78,7 @@ const tokens = loggedIn.payload.data.tokens;
 assert(tokens?.access_token && tokens?.refresh_token, "login did not issue both tokens");
 
 const profile = await call("/api/backend/v1/users/me", { token: tokens.access_token });
-assert(profile.status === 200 && profile.payload.data.email_verified_at, "authenticated profile was not returned");
+assert(profile.status === 200 && profile.payload.data.email_verified_at, `authenticated profile was not returned: status=${profile.status} payload=${JSON.stringify(profile.payload)}`);
 
 const created = await call("/api/backend/v1/organizations", {
   method: "POST",
