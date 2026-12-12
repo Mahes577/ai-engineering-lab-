@@ -1,0 +1,111 @@
+openapi: 3.0.3
+info:
+  title: AI Engineering Lab API
+  version: 0.2.0
+  description: Identity, profile and organization endpoints.
+servers:
+  - url: http://localhost:8080
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /health:
+    get:
+      summary: Liveness
+      responses:
+        "200": {description: API process is alive}
+  /api/v1/auth/register:
+    post:
+      summary: Register account
+      responses:
+        "201": {description: Account and token pair created}
+        "409": {description: Email already registered}
+  /api/v1/auth/login:
+    post:
+      summary: Login
+      responses:
+        "200": {description: User and tokens}
+        "401": {description: Invalid credentials}
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate single-use refresh token
+      responses:
+        "200": {description: New token pair}
+        "401": {description: Invalid or reused token}
+  /api/v1/auth/logout:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Revoke refresh token
+      responses:
+        "200": {description: Session revoked}
+  /api/v1/users/me:
+    get:
+      security: [{bearerAuth: []}]
+      summary: Get profile
+      responses:
+        "200": {description: Profile}
+    patch:
+      security: [{bearerAuth: []}]
+      summary: Update profile
+      responses:
+        "200": {description: Updated profile}
+  /api/v1/organizations:
+    get:
+      security: [{bearerAuth: []}]
+      summary: List memberships
+      responses:
+        "200": {description: Organization list}
+    post:
+      security: [{bearerAuth: []}]
+      summary: Create organization
+      responses:
+        "201": {description: Created organization}
+  /api/v1/organizations/{orgID}:
+    parameters:
+      - {name: orgID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      security: [{bearerAuth: []}]
+      summary: Read organization (organization.view)
+      responses:
+        "200": {description: Organization}
+    patch:
+      security: [{bearerAuth: []}]
+      summary: Rename organization (organization.manage)
+      responses:
+        "200": {description: Updated organization}
+  /api/v1/organizations/{orgID}/members:
+    get:
+      security: [{bearerAuth: []}]
+      summary: List members (members.view)
+      responses:
+        "200": {description: Member list}
+  /api/v1/organizations/{orgID}/members/{userID}/permissions:
+    patch:
+      security: [{bearerAuth: []}]
+      summary: Replace grants (members.manage)
+      responses:
+        "200": {description: Updated}
+        "409": {description: Last manager protection}
+  /api/v1/organizations/{orgID}/members/{userID}:
+    delete:
+      security: [{bearerAuth: []}]
+      summary: Remove member (members.manage)
+      responses:
+        "200": {description: Removed}
+        "409": {description: Last manager protection}
+  /api/v1/organizations/{orgID}/invitations:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Create seven-day invitation (members.invite)
+      description: Returns one-time token for manual delivery; no email service is configured.
+      responses:
+        "201": {description: Invitation created}
+  /api/v1/organizations/invitations/accept:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Accept invitation for authenticated account email
+      responses:
+        "200": {description: Accepted}

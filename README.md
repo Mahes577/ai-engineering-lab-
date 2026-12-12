@@ -1,0 +1,39 @@
+# AI Engineering Lab
+
+Unified platform for learners, independent developers and organizations. One account and one application; organization capabilities are granted through explicit membership permissions, not fixed user categories.
+
+## Local setup
+Requirements: Go 1.22+, Node.js 20+, npm, Docker Compose v2.
+
+1. Copy `.env.example` to `.env`.
+2. Replace PostgreSQL and RabbitMQ passwords. Set `JWT_SECRET` to a cryptographically random value of at least 32 bytes. Never commit `.env`.
+3. Start infrastructure: `docker compose up -d`.
+4. Ensure `DATABASE_URL` uses the same PostgreSQL credentials and database, with host `localhost`.
+5. From `backend/`, load environment and migrate: `set -a && source ../.env && set +a && go run ./cmd/migrate up`.
+6. From `backend/`, start API: `set -a && source ../.env && set +a && go run ./cmd/api`.
+7. Start frontend: `cd frontend && npm install && npm run dev`.
+
+## Backend architecture
+- `internal/auth`: bcrypt accounts, HS256 access JWTs, single-use refresh sessions and profile operations.
+- `internal/organization`: organization, memberships, invitations and explicit permission grants.
+- `internal/httpapi`: Gin REST routes, authentication and permission middleware.
+- `internal/database`: PostgreSQL pool.
+- `migrations`: Goose SQL migrations.
+
+## API
+All API routes use `/api/v1`. Protected endpoints require `Authorization: Bearer <access_token>`. Success envelope: `{"data":...}`; error envelope: `{"error":{"code":"...","message":"..."}}`.
+
+- `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`
+- `GET/PATCH /users/me`
+- `POST/GET /organizations`, `GET/PATCH /organizations/:orgID`
+- `GET /organizations/:orgID/members`
+- `PATCH/DELETE /organizations/:orgID/members/:userID`
+- `POST /organizations/:orgID/invitations`, `POST /organizations/invitations/accept`
+
+Permission keys: `organization.view`, `organization.manage`, `members.view`, `members.invite`, `members.manage`, `projects.manage`, `assessments.manage`, `reports.view`.
+
+## Migrations and tests
+From `backend/`: `go run ./cmd/migrate up|down|status`; `go test ./...`; `go vet ./...`.
+For database integration tests, set `TEST_DATABASE_URL` to a dedicated migrated disposable PostgreSQL database and run `go test ./internal/integration -v`.
+
+Invitation creation returns a one-time token for trusted manual delivery; no email delivery is configured. Passwords use bcrypt; refresh tokens are persisted and rotated; invitation tokens are random, SHA-256 hashed and expire after seven days. No fake authentication, AI service or code execution is included.
