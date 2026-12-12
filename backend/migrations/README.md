@@ -10,4 +10,4 @@ go run ./cmd/migrate down
 go run ./cmd/migrate status
 ```
 
-The current identity and organization schema is defined in `000001_identity_organizations.sql`. CI verifies applying it, rolling it back, and reapplying it against PostgreSQL.
+The identity and organization schema is defined in `000001_identity_organizations.sql`; email verification is added by `000002_email_verification.sql`. CI verifies applying all migrations, rolling back the latest migration, and reapplying it against PostgreSQL.
