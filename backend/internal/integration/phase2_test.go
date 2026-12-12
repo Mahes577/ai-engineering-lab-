@@ -250,3 +250,19 @@ func TestConcurrentVerificationAndResendDoNotDeadlock(t *testing.T) {
         }
     }
 }
+
+
+func TestAuthorizedInvitationListingShowsLifecycleAndPermissions(t *testing.T) {
+ a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ owner,_:=newIdentity(t,a);invitee,_:=newIdentity(t,a);outsider,_:=newIdentity(t,a)
+ org,err:=o.Create(ctx,owner.ID,"Invitation Listing","invite-list-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ pending,_,err:=o.Invite(ctx,org.ID,owner.ID,invitee.Email,[]string{organization.PermissionMembersView,organization.PermissionReportsView});if err!=nil{t.Fatal(err)}
+ rows,err:=o.InvitationsAuthorized(ctx,owner.ID,org.ID);if err!=nil{t.Fatal(err)}
+ if len(rows)!=1{t.Fatalf("expected one invitation, got %d",len(rows))}
+ if rows[0].ID!=pending.ID||rows[0].Status!="pending"{t.Fatalf("unexpected pending invitation: %+v",rows[0])}
+ if len(rows[0].Permissions)!=2{t.Fatalf("expected invitation permissions, got %+v",rows[0].Permissions)}
+ if _,err=o.InvitationsAuthorized(ctx,outsider.ID,org.ID);err!=organization.ErrForbidden{t.Fatalf("outsider invitation listing should be forbidden, got %v",err)}
+ if err=o.RevokeInvitation(ctx,owner.ID,org.ID,pending.ID);err!=nil{t.Fatal(err)}
+ rows,err=o.InvitationsAuthorized(ctx,owner.ID,org.ID);if err!=nil{t.Fatal(err)}
+ if len(rows)!=1||rows[0].Status!="revoked"{t.Fatalf("revoked invitation status missing: %+v",rows)}
+}
