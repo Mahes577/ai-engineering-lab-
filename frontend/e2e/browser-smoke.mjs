@@ -57,6 +57,8 @@ try {
 
   // Create a real invitation and capture the one-time link from the UI.
   await page.getByLabel("Email address").fill(inviteeEmail);
+  await page.getByRole("checkbox", { name: "View members" }).uncheck();
+  await page.getByRole("checkbox", { name: "Invite members" }).check();
   await page.getByRole("button", { name: "Create invitation" }).click();
   await page.getByText("Invitation link ready").waitFor();
   const invitationLink = await page.getByLabel("Invitation link").inputValue();
@@ -73,7 +75,14 @@ try {
   await page.getByRole("button", { name: "Accept invitation" }).click();
   await page.getByText("Invitation accepted. Opening your workspace…").waitFor();
   await page.waitForURL(`**/dashboard/organizations/${invitationURL.searchParams.get("organization")}`);
-  await page.getByText(inviteeEmail).waitFor();
+  await page.getByText("Member list restricted").waitFor();
+  await page.getByRole("heading", { name: "Invite a teammate" }).waitFor();
+
+  // An inviter without members.view can still use their own permission context
+  // to create invitations, while the member directory remains restricted.
+  await page.getByLabel("Email address").fill(pendingEmail);
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  await page.getByText("Invitation link ready").waitFor();
 
   // Return as owner: update member permissions, then remove that member.
   await page.getByRole("button", { name: "Sign out" }).click();
