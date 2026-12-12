@@ -5,6 +5,44 @@ import { useEffect, useState } from "react";
 
 type TokenResponse = { data?: { access_token?: string; refresh_token?: string } };
 
+let refreshInFlight: { token: string; promise: Promise<TokenResponse | null> } | null = null;
+
+function renewSession(refreshToken: string): Promise<TokenResponse | null> {
+  if (refreshInFlight?.token === refreshToken) return refreshInFlight.promise;
+
+  const promise = (async () => {
+    try {
+      const response = await fetch("/api/backend/v1/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        cache: "no-store",
+      });
+      if (!response.ok) return null;
+      const payload = await response.json() as TokenResponse;
+      const accessToken = payload.data?.access_token;
+      const nextRefreshToken = payload.data?.refresh_token;
+      if (!accessToken || !nextRefreshToken) return null;
+      sessionStorage.setItem("ail_access_token", accessToken);
+      sessionStorage.setItem("ail_refresh_token", nextRefreshToken);
+      return payload;
+    } catch {
+      return null;
+    } finally {
+      if (refreshInFlight?.promise === promise) refreshInFlight = null;
+    }
+  })();
+
+  refreshInFlight = { token: refreshToken, promise };
+  return promise;
+}
+
+function clearLocalSession() {
+  sessionStorage.removeItem("ail_access_token");
+  sessionStorage.removeItem("ail_refresh_token");
+  sessionStorage.removeItem("ail_user");
+}
+
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -14,9 +52,16 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     let active = true;
     async function validateSession() {
       let access = sessionStorage.getItem("ail_access_token");
-      const refresh = sessionStorage.getItem("ail_refresh_token");
+      let refresh = sessionStorage.getItem("ail_refresh_token");
+
+      // Recover when the access token is missing but a refresh session remains.
+      if (!access && refresh) {
+        const renewed = await renewSession(refresh);
+        access = renewed?.data?.access_token ?? null;
+        refresh = renewed?.data?.refresh_token ?? refresh;
+      }
       if (!access) {
-        router.replace("/login");
+        if (active) router.replace("/login");
         return;
       }
 
@@ -26,43 +71,34 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       });
 
       if (response.status === 401 && refresh) {
-        const renewed = await fetch("/api/backend/v1/auth/refresh", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refresh }),
-          cache: "no-store",
-        });
-        if (renewed.ok) {
-          const payload = await renewed.json() as TokenResponse;
-          const nextAccess = payload.data?.access_token;
-          const nextRefresh = payload.data?.refresh_token;
-          if (nextAccess && nextRefresh) {
-            sessionStorage.setItem("ail_access_token", nextAccess);
-            sessionStorage.setItem("ail_refresh_token", nextRefresh);
-            access = nextAccess;
-            response = await fetch("/api/backend/v1/users/me", {
-              headers: { Authorization: `Bearer ${access}` },
-              cache: "no-store",
-            });
-          }
+        const renewed = await renewSession(refresh);
+        const nextAccess = renewed?.data?.access_token;
+        const nextRefresh = renewed?.data?.refresh_token;
+        if (nextAccess && nextRefresh) {
+          access = nextAccess;
+          refresh = nextRefresh;
+          response = await fetch("/api/backend/v1/users/me", {
+            headers: { Authorization: `Bearer ${access}` },
+            cache: "no-store",
+          });
         }
       }
 
       if (!response.ok) {
-        sessionStorage.removeItem("ail_access_token");
-        sessionStorage.removeItem("ail_refresh_token");
-        sessionStorage.removeItem("ail_user");
-        if (active) router.replace("/login");
+        if (active) {
+          clearLocalSession();
+          router.replace("/login");
+        }
         return;
       }
       if (active) setReady(true);
     }
 
     validateSession().catch(() => {
-      sessionStorage.removeItem("ail_access_token");
-      sessionStorage.removeItem("ail_refresh_token");
-      sessionStorage.removeItem("ail_user");
-      if (active) router.replace("/login");
+      if (active) {
+        clearLocalSession();
+        router.replace("/login");
+      }
     });
     return () => { active = false; };
   }, [pathname, router]);
@@ -75,19 +111,16 @@ export function SignOutButton() {
   const router = useRouter();
   async function signOut() {
     const refreshToken = sessionStorage.getItem("ail_refresh_token");
-    const accessToken = sessionStorage.getItem("ail_access_token");
     if (refreshToken) {
       try {
         await fetch("/api/backend/v1/auth/logout", {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken ?? ""}` },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ refresh_token: refreshToken }),
         });
       } catch { /* Local session is cleared even if the API is unavailable. */ }
     }
-    sessionStorage.removeItem("ail_access_token");
-    sessionStorage.removeItem("ail_refresh_token");
-    sessionStorage.removeItem("ail_user");
+    clearLocalSession();
     router.replace("/login");
   }
   return <button onClick={signOut} className="rounded-full border px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Sign out</button>;
