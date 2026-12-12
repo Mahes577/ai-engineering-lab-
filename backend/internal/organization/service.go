@@ -62,3 +62,7 @@ func (s *Service) RevokeInvitation(ctx context.Context,actor,org,invitation uuid
 func (s *Service) InvitationsAuthorized(ctx context.Context,actor,org uuid.UUID)([]Invitation,error) {
  return s.repo.InvitationsAuthorized(ctx,actor,org)
 }
+
+func (s *Service) CurrentMemberAuthorized(ctx context.Context,actor,org uuid.UUID)(Member,error) {
+ return s.repo.CurrentMemberAuthorized(ctx,actor,org)
+}
