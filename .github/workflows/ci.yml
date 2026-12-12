@@ -7,6 +7,12 @@ on:
 permissions:
   contents: read
 jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate local infrastructure Compose configuration
+        run: POSTGRES_PASSWORD=ci_test_password RABBITMQ_DEFAULT_PASS=ci_test_password docker compose config --quiet
   backend:
     runs-on: ubuntu-latest
     services:
