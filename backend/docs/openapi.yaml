@@ -108,6 +108,12 @@ paths:
         "200": {description: Removed}
         "409": {description: Last manager protection}
   /api/v1/organizations/{orgID}/invitations:
+    get:
+      security: [{bearerAuth: []}]
+      summary: List invitation lifecycle and granted permissions (members.manage)
+      responses:
+        "200": {description: Invitation list with pending, accepted, revoked, and expired status}
+        "403": {description: Insufficient organization permission}
     post:
       security: [{bearerAuth: []}]
       summary: Create seven-day invitation (members.invite)
