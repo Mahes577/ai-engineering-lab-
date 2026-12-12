@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { BookOpen, FlaskConical, Trophy, FolderKanban, ClipboardCheck, ChartNoAxesCombined, Sparkles } from "lucide-react";
+import { BookOpen, FlaskConical, Trophy, FolderKanban, ClipboardCheck, ChartNoAxesCombined, Sparkles, Building2 } from "lucide-react";
 import AuthGate, { SignOutButton } from "../auth-gate";
 
 const nav = [
   { label: "Learn", href: "/dashboard", icon: BookOpen },
+  { label: "Organizations", href: "/dashboard/organizations", icon: Building2 },
   { label: "Labs", href: "/dashboard/labs", icon: FlaskConical },
   { label: "Challenges", href: "/dashboard/challenges", icon: Trophy },
   { label: "Projects", href: "/dashboard/projects", icon: FolderKanban },
