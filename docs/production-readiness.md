@@ -15,8 +15,8 @@ This repository currently contains a local-development Compose stack and a deplo
 ## Network and request protection
 
 - Terminate TLS at a managed ingress/reverse proxy and redirect HTTP to HTTPS. Keep PostgreSQL, Redis, RabbitMQ, and the RabbitMQ management UI on private networks; the supplied Compose bindings are for local development only.
-- The API's in-process authentication limiter is per process and uses the direct TCP peer IP. It intentionally does not trust arbitrary `X-Forwarded-For`. Enforce distributed login/register/refresh rate limits at the ingress or use a shared Redis-backed limiter before running multiple API replicas.
-- If ingress is used, configure and verify its client-IP rate limiting; do not simply forward an untrusted client IP header and assume the API trusts it.
+- The API's authentication limiter is in-process and therefore per API replica. Configure `TRUSTED_PROXY_CIDRS` with the exact CIDR ranges of your ingress/load balancers so the API can safely resolve client IPs from the forwarded chain. The API ignores `X-Forwarded-For` from peers outside those ranges.
+- Enforce distributed login/register/refresh rate limits at ingress or use a shared Redis-backed limiter before running multiple API replicas. Do not trust arbitrary forwarded headers or configure broad proxy ranges such as `0.0.0.0/0`.
 - Preserve the API's request-size limit and server read/write/idle timeouts. Configure equivalent limits at ingress.
 
 ## Database operations
