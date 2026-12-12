@@ -126,7 +126,7 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
         `/organizations/${organizationId}/invitations`,
         { method: "POST", body: JSON.stringify({ email, permissions: invitePermissions }) },
       );
-      const link = `${window.location.origin}/dashboard/invitations/accept?organization=${organizationId}&token=${encodeURIComponent(result.invitation_token)}`;
+      const link = `${window.location.origin}/dashboard/invitations/accept?organization=${organizationId}#token=${encodeURIComponent(result.invitation_token)}`;
       setInviteLink(link); setEmail(""); setNotice("Invitation created. Copy the secure link and share it with the invited person.");
       await load();
     } catch (e) { setError(message(e)); }
