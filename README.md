@@ -11,7 +11,7 @@ Requirements: Go 1.22+, Node.js 20+, npm, Docker Compose v2.
 4. Ensure `DATABASE_URL` uses the same PostgreSQL credentials and database, with host `localhost`.
 5. From `backend/`, load environment and migrate: `set -a && source ../.env && set +a && go run ./cmd/migrate up`.
 6. From `backend/`, start API: `set -a && source ../.env && set +a && go run ./cmd/api`.
-7. Start frontend: `cd frontend && npm install && npm run dev`.
+7. Start frontend: `cd frontend && BACKEND_API_URL=http://127.0.0.1:8080 npm run dev`. The Next.js server-side API proxy uses `BACKEND_API_URL` (defaults to `http://127.0.0.1:8080`) so browser requests do not require direct cross-origin access.
 
 ## Backend architecture
 - `internal/auth`: bcrypt accounts, HS256 access JWTs, single-use refresh sessions and profile operations.
