@@ -38,6 +38,10 @@ For database integration tests, set `TEST_DATABASE_URL` to a dedicated migrated 
 
 Account registration creates a pending account and sends a 24-hour, single-use email verification link. In development without SMTP, the API returns a local verification URL; in production, SMTP_HOST and SMTP_FROM are mandatory and the link is delivered by email. Configure SMTP_USERNAME/SMTP_PASSWORD together when authentication is required. Verification and resend endpoints are rate-limited; resend responses do not disclose whether an email is registered. Passwords use bcrypt; refresh tokens are persisted and rotated; invitation tokens are random, SHA-256 hashed and expire after seven days. No fake authentication, AI service or code execution is included.
 
+## Production deployment
+
+Review [docs/production-readiness.md](docs/production-readiness.md) before deployment. Production configuration requires SMTP delivery, an HTTPS frontend base URL, and PostgreSQL TLS. The API rate limiter is process-local; enforce distributed limits at ingress before scaling replicas.
+
 ## JWT signing-key rotation
 
 Configure `JWT_ACTIVE_KID` and `JWT_SIGNING_KEYS_JSON`. The JSON object maps key IDs to hex-encoded random key material of at least 32 bytes. New tokens are signed only with the active key; tokens carrying a configured previous `kid` remain verifiable. To rotate, add the new key while retaining the old key, switch the active ID, then remove the old key only after all tokens signed with it have expired (including refresh-token lifetime and any clock-skew allowance). Store values in a secret manager or deployment environment; never commit real keys.
