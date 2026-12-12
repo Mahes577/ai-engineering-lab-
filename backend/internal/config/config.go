@@ -72,6 +72,7 @@ func Load() (Config, error) {
     smtpPort, portErr := strconv.Atoi(c.SMTPPort)
     if portErr != nil || smtpPort < 1 || smtpPort > 65535 { return Config{}, fmt.Errorf("SMTP_PORT must be a valid TCP port") }
     if (c.SMTPUsername == "") != (c.SMTPPassword == "") { return Config{}, fmt.Errorf("SMTP_USERNAME and SMTP_PASSWORD must be configured together") }
+    if c.SMTPHost != "" && c.SMTPFrom == "" { return Config{}, fmt.Errorf("SMTP_FROM is required when SMTP_HOST is configured") }
     appURL, urlErr := url.ParseRequestURI(c.AppBaseURL)
     if urlErr != nil || (appURL.Scheme != "http" && appURL.Scheme != "https") || appURL.Host == "" {
         return Config{}, fmt.Errorf("APP_BASE_URL must be an absolute HTTP(S) URL")
