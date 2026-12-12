@@ -19,6 +19,7 @@ export default function InvitationAcceptanceClient() {
     // Read the one-time token from the URL fragment so it is not sent to the
     // web server, reverse-proxy access logs, or Referer headers.
     setToken(new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "");
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
 
   async function accept() {
