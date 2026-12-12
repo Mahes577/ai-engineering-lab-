@@ -45,6 +45,19 @@ func (r *Repository) Update(ctx context.Context,id uuid.UUID,name string)(Organi
  var o Organization;e:=r.db.QueryRow(ctx,`UPDATE organizations SET name=$2,updated_at=NOW() WHERE id=$1 RETURNING id,name,slug,created_by,created_at,updated_at`,id,name).Scan(&o.ID,&o.Name,&o.Slug,&o.CreatedBy,&o.CreatedAt,&o.UpdatedAt)
  if errors.Is(e,pgx.ErrNoRows){return Organization{},ErrNotFound};return o,e
 }
+
+// UpdateAuthorized checks the actor's authority under the same organization row
+// lock as the mutation, preventing permission-revocation TOCTOU races.
+func (r *Repository) UpdateAuthorized(ctx context.Context,actor,org uuid.UUID,name string)(Organization,error) {
+ tx,e:=r.db.Begin(ctx);if e!=nil{return Organization{},e};defer tx.Rollback(ctx)
+ if e=lockOrganization(ctx,tx,org);e!=nil{return Organization{},e}
+ allowed,e:=actorHasPermission(ctx,tx,actor,org,PermissionOrganizationManage)
+ if e!=nil{return Organization{},e};if !allowed{return Organization{},ErrForbidden}
+ var o Organization
+ e=tx.QueryRow(ctx,`UPDATE organizations SET name=$2,updated_at=NOW() WHERE id=$1 RETURNING id,name,slug,created_by,created_at,updated_at`,org,name).Scan(&o.ID,&o.Name,&o.Slug,&o.CreatedBy,&o.CreatedAt,&o.UpdatedAt)
+ if errors.Is(e,pgx.ErrNoRows){return Organization{},ErrNotFound};if e!=nil{return Organization{},e}
+ if e=tx.Commit(ctx);e!=nil{return Organization{},e};return o,nil
+}
 func (r *Repository) HasPermission(ctx context.Context,user,org uuid.UUID,p string)(bool,error) {
  var ok bool;e:=r.db.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM organization_memberships m JOIN organization_membership_permissions p ON p.membership_id=m.id WHERE m.user_id=$1 AND m.organization_id=$2 AND m.status='active' AND p.permission=$3)`,user,org,p).Scan(&ok);return ok,e
 }

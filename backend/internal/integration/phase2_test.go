@@ -112,3 +112,16 @@ func TestConcurrentManagerRemovalRetainsExactlyOneActiveManager(t *testing.T) {
  if activeManagers!=1{t.Fatalf("expected exactly one active manager after concurrent removals, got %d",activeManagers)}
  if activeMemberships!=1{t.Fatalf("expected exactly one active membership after one removal, got %d",activeMemberships)}
 }
+
+
+func TestOrganizationRenameRechecksManagerPermissionAtomically(t *testing.T) {
+ a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ owner,_:=newIdentity(t,a);member,_:=newIdentity(t,a)
+ org,err:=o.Create(ctx,owner.ID,"Before Rename","rename-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ _,token,err:=o.Invite(ctx,org.ID,owner.ID,member.Email,[]string{organization.PermissionOrganizationView});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,member.ID,member.Email,token);err!=nil{t.Fatal(err)}
+ if _,err=o.UpdateAuthorized(ctx,member.ID,org.ID,"Unauthorized Rename");err!=organization.ErrForbidden{t.Fatalf("non-manager rename should be forbidden, got %v",err)}
+ updated,err:=o.UpdateAuthorized(ctx,owner.ID,org.ID,"Authorized Rename");if err!=nil{t.Fatal(err)}
+ if updated.Name!="Authorized Rename"{t.Fatalf("organization name not updated: %q",updated.Name)}
+ if _,err=o.UpdateAuthorized(ctx,owner.ID,uuid.New(),"Missing Organization");err!=organization.ErrNotFound{t.Fatalf("missing organization should return not found, got %v",err)}
+}
