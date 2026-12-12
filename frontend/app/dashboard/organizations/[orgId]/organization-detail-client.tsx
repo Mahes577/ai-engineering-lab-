@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Building2, Copy, LoaderCircle, MailPlus, Pencil, RefreshCw, Shield, Trash2, UserRound, Users } from "lucide-react";
-import { APIError, apiRequest } from "@/lib/api";
+import { apiRequest } from "@/lib/api";
 
 type Organization = { id: string; name: string; slug: string; created_at: string; updated_at: string };
 type User = { id: string; email: string; display_name: string };
@@ -43,6 +43,7 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentMembership, setCurrentMembership] = useState<Member | null>(null);
   const [memberAccess, setMemberAccess] = useState(true);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -62,39 +63,39 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
 
   const load = useCallback(async () => {
     setError("");
-    const [org, me] = await Promise.all([
+    const [org, me, membership] = await Promise.all([
       apiRequest<Organization>(`/organizations/${organizationId}`),
       apiRequest<User>("/users/me"),
+      apiRequest<Member>(`/organizations/${organizationId}/members/me`),
     ]);
     setOrganization(org);
     setName(org.name);
     setCurrentUser(me);
+    setCurrentMembership(membership);
 
-    try {
+    if (membership.permissions.includes("members.view")) {
       const rows = await apiRequest<Member[]>(`/organizations/${organizationId}/members`);
       setMembers(rows);
       setMemberAccess(true);
-      const self = rows.find(row => row.user_id === me.id);
-      const canManage = Boolean(self?.permissions.includes("members.manage"));
-      const canManageWorkspace = Boolean(self?.permissions.includes("organization.manage"));
-      const initialPermissions = permissions
-        .filter(permission => canManageWorkspace || self?.permissions.includes(permission.key))
-        .map(permission => permission.key);
-      setInvitePermissions(initialPermissions.includes("organization.view") ? ["organization.view", "members.view"].filter(value => initialPermissions.includes(value)) : initialPermissions.slice(0, 2));
-      if (canManage) {
-        const invites = await apiRequest<Invitation[]>(`/organizations/${organizationId}/invitations`);
-        setInvitations(invites);
-      } else {
-        setInvitations([]);
-      }
-    } catch (e) {
-      if (e instanceof APIError && e.status === 403) {
-        setMemberAccess(false);
-        setMembers([]);
-        setInvitations([]);
-      } else {
-        throw e;
-      }
+    } else {
+      setMembers([]);
+      setMemberAccess(false);
+    }
+
+    const canManage = membership.permissions.includes("members.manage");
+    const canManageWorkspace = membership.permissions.includes("organization.manage");
+    const initialPermissions = permissions
+      .filter(permission => canManageWorkspace || membership.permissions.includes(permission.key))
+      .map(permission => permission.key);
+    setInvitePermissions(initialPermissions.includes("organization.view")
+      ? ["organization.view", "members.view"].filter(value => initialPermissions.includes(value))
+      : initialPermissions.slice(0, 2));
+
+    if (canManage) {
+      const invites = await apiRequest<Invitation[]>(`/organizations/${organizationId}/invitations`);
+      setInvitations(invites);
+    } else {
+      setInvitations([]);
     }
   }, [organizationId]);
 
@@ -102,7 +103,7 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
     load().catch(e => setError(message(e))).finally(() => setLoading(false));
   }, [load]);
 
-  const self = useMemo(() => members.find(member => member.user_id === currentUser?.id), [members, currentUser]);
+  const self = currentMembership;
   const isManager = Boolean(self?.permissions.includes("organization.manage"));
   const canInvite = Boolean(self?.permissions.includes("members.invite"));
   const canManageMembers = Boolean(self?.permissions.includes("members.manage"));
