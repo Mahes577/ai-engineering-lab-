@@ -208,3 +208,39 @@ func TestAuthorizedOrganizationReadsAndDuplicateMembershipInvitation(t *testing.
  _,secondToken,err:=o.Invite(ctx,org.ID,owner.ID,member.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
  if err=o.AcceptInvitation(ctx,member.ID,member.Email,secondToken);err!=organization.ErrAlreadyMember{t.Fatalf("duplicate active membership should be rejected cleanly: %v",err)}
 }
+
+
+func TestConcurrentVerificationAndResendDoNotDeadlock(t *testing.T) {
+    a, _, _, closeDB := testServices(t)
+    defer closeDB()
+    ctx := context.Background()
+
+    for i := 0; i < 8; i++ {
+        email := uuid.NewString() + "@example.test"
+        _, token, err := a.Register(ctx, email, "Concurrent Verify", "correct-horse-battery-123")
+        if err != nil { t.Fatal(err) }
+
+        start := make(chan struct{})
+        verifyResult := make(chan error, 1)
+        resendResult := make(chan error, 1)
+        go func() {
+            <-start
+            verifyResult <- a.VerifyEmail(ctx, token)
+        }()
+        go func() {
+            <-start
+            _, _, _, resendErr := a.ResendVerification(ctx, email)
+            resendResult <- resendErr
+        }()
+        close(start)
+
+        verifyErr := <-verifyResult
+        resendErr := <-resendResult
+        if verifyErr != nil && verifyErr != auth.ErrInvalidVerificationToken {
+            t.Fatalf("verification/resend race returned unexpected verification error: %v", verifyErr)
+        }
+        if resendErr != nil {
+            t.Fatalf("verification/resend race returned resend error: %v", resendErr)
+        }
+    }
+}
