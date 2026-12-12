@@ -85,7 +85,7 @@ func TestInvitationRevocationPermissionsAcceptanceAndExpiration(t *testing.T) {
  if err=o.RevokeInvitation(ctx,owner.ID,org.ID,pending.ID);err!=nil{t.Fatalf("idempotent revoke: %v",err)}
  if err=o.AcceptInvitation(ctx,invitee.ID,invitee.Email,token);err!=organization.ErrInvalidInvitation{t.Fatalf("revoked invitation accepted: %v",err)}
  expired,expiredToken,err:=o.Invite(ctx,org.ID,owner.ID,uuid.NewString()+"@example.test",[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
- if _,err=db.Exec(ctx,`UPDATE organization_invitations SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1`,expired.ID);err!=nil{t.Fatal(err)}
+ if _,err=db.Exec(ctx,`UPDATE organization_invitations SET created_at=NOW()-INTERVAL '2 days', expires_at=NOW()-INTERVAL '1 day' WHERE id=$1`,expired.ID);err!=nil{t.Fatal(err)}
  if err=o.AcceptInvitation(ctx,uuid.New(),expired.Email,expiredToken);err!=organization.ErrInvalidInvitation{t.Fatalf("expired invitation accepted: %v",err)}
  accepted,acceptedToken,err:=o.Invite(ctx,org.ID,owner.ID,outsider.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
  if err=o.AcceptInvitation(ctx,outsider.ID,outsider.Email,acceptedToken);err!=nil{t.Fatal(err)}
