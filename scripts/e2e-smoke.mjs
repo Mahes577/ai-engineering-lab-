@@ -177,7 +177,6 @@ assert(replay.status === 401, "rotated refresh token replay was accepted");
 
 const logout = await call("/api/backend/v1/auth/logout", {
   method: "POST",
-  token: tokens.access_token,
   body: { refresh_token: rotated.refresh_token },
 });
 assert(logout.status === 200, "logout did not revoke refresh token");
