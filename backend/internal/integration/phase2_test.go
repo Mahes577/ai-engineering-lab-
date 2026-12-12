@@ -11,16 +11,17 @@ import (
  "github.com/Mahes577/ai-engineering-lab-/backend/internal/database"
  "github.com/Mahes577/ai-engineering-lab-/backend/internal/organization"
  "github.com/google/uuid"
+ "github.com/jackc/pgx/v5/pgxpool"
 )
 
-func testServices(t *testing.T)(*auth.Service,*organization.Service,func()) {
+func testServices(t *testing.T)(*auth.Service,*organization.Service,*pgxpool.Pool,func()) {
  t.Helper()
  dsn:=os.Getenv("TEST_DATABASE_URL")
  if dsn=="" { t.Skip("TEST_DATABASE_URL is not set; PostgreSQL integration test skipped") }
  db,err:=database.NewPool(context.Background(),dsn); if err!=nil { t.Fatal(err) }
  a:=auth.NewService(auth.NewRepository(db),[]byte("integration-test-secret-32-bytes-long"),15*time.Minute,24*time.Hour)
  o:=organization.NewService(organization.NewRepository(db))
- return a,o,db.Close
+ return a,o,db,db.Close
 }
 func newIdentity(t *testing.T,a *auth.Service)(auth.User,auth.TokenPair) {
  t.Helper()
@@ -29,7 +30,7 @@ func newIdentity(t *testing.T,a *auth.Service)(auth.User,auth.TokenPair) {
  return u,pair
 }
 func TestIdentityRegistrationLoginJWTAndRefreshRotation(t *testing.T) {
- a,_,closeDB:=testServices(t); defer closeDB(); ctx:=context.Background()
+ a,_,_,closeDB:=testServices(t); defer closeDB(); ctx:=context.Background()
  u,_:=newIdentity(t,a)
  if _,_,err:=a.Login(ctx,u.Email,"correct-horse-battery-123"); err!=nil { t.Fatalf("login failed: %v",err) }
  if _,_,err:=a.Login(ctx,u.Email,"wrong-password"); err==nil { t.Fatal("wrong password accepted") }
@@ -42,7 +43,7 @@ func TestIdentityRegistrationLoginJWTAndRefreshRotation(t *testing.T) {
  if _,err=a.Refresh(ctx,next.RefreshToken);err==nil { t.Fatal("logged-out refresh token reused") }
 }
 func TestOrganizationPermissionBoundariesAndCrossOrganizationIsolation(t *testing.T) {
- a,o,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
  owner,_:=newIdentity(t,a);member,_:=newIdentity(t,a)
  orgA,err:=o.Create(ctx,owner.ID,"Workspace A","workspace-a-"+uuid.NewString());if err!=nil{t.Fatal(err)}
  otherOwner,_:=newIdentity(t,a);orgB,err:=o.Create(ctx,otherOwner.ID,"Workspace B","workspace-b-"+uuid.NewString());if err!=nil{t.Fatal(err)}
@@ -89,4 +90,25 @@ func TestInvitationRevocationPermissionsAcceptanceAndExpiration(t *testing.T) {
  accepted,acceptedToken,err:=o.Invite(ctx,org.ID,owner.ID,outsider.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
  if err=o.AcceptInvitation(ctx,outsider.ID,outsider.Email,acceptedToken);err!=nil{t.Fatal(err)}
  if err=o.RevokeInvitation(ctx,owner.ID,org.ID,accepted.ID);err!=organization.ErrInvitationFinalized{t.Fatalf("accepted invitation revocation: %v",err)}
+}
+
+func TestConcurrentManagerRemovalRetainsExactlyOneActiveManager(t *testing.T) {
+ a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ first,_:=newIdentity(t,a);second,_:=newIdentity(t,a)
+ org,err:=o.Create(ctx,first.ID,"Concurrent Removal","remove-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ _,token,err:=o.Invite(ctx,org.ID,first.ID,second.Email,[]string{organization.PermissionOrganizationManage,organization.PermissionMembersManage,organization.PermissionMembersInvite,organization.PermissionOrganizationView});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,second.ID,second.Email,token);err!=nil{t.Fatal(err)}
+ start:=make(chan struct{});results:=make(chan error,2);var wg sync.WaitGroup
+ for _,pair:=range []struct{actor,target uuid.UUID}{{first.ID,second.ID},{second.ID,first.ID}} {
+  wg.Add(1);go func(actor,target uuid.UUID){defer wg.Done();<-start;results<-o.RemoveMember(ctx,actor,org.ID,target)}(pair.actor,pair.target)
+ }
+ close(start);wg.Wait();close(results)
+ removed,denied:=0,0
+ for e:=range results {if e==nil{removed++}else if e==organization.ErrForbidden||e==organization.ErrNotFound{denied++}else{t.Fatalf("unexpected concurrent removal result: %v",e)}}
+ if removed!=1||denied!=1{t.Fatalf("expected one successful removal and one rejected request; removed=%d denied=%d",removed,denied)}
+ members,err:=o.Members(ctx,org.ID);if err!=nil{t.Fatal(err)}
+ activeManagers,activeMemberships:=0,0
+ for _,m:=range members {if m.Status!="active"{continue};activeMemberships++;for _,p:=range m.Permissions{if p==organization.PermissionOrganizationManage{activeManagers++;break}}}
+ if activeManagers!=1{t.Fatalf("expected exactly one active manager after concurrent removals, got %d",activeManagers)}
+ if activeMemberships!=1{t.Fatalf("expected exactly one active membership after one removal, got %d",activeMemberships)}
 }
