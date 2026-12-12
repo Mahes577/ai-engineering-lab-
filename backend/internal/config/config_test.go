@@ -15,6 +15,7 @@ func TestLoadRejectsInvalidPort(t *testing.T){for _,port:=range []string{"0","65
 func TestProductionRequiresSMTPAndHTTPSVerificationDelivery(t *testing.T) {
     validEnv(t)
     t.Setenv("APP_ENV", "production")
+    t.Setenv("DATABASE_URL", "postgres://test:test@db.example.test:5432/test?sslmode=verify-full")
     t.Setenv("APP_BASE_URL", "https://app.example.test")
     t.Setenv("SMTP_HOST", "")
     t.Setenv("SMTP_FROM", "")
