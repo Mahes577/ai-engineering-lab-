@@ -92,7 +92,7 @@ assert(organizations.status === 200 && organizations.payload.data.some(item => i
 
 // Exercise invitation acceptance, permission boundaries, and invitation revocation end to end.
 async function createVerifiedIdentity(label) {
-  const identityEmail = `phase2-${label}-${suffix}@example.test`;
+  const identityEmail = `phase2-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${suffix}@example.test`;
   const registration = await call("/api/backend/v1/auth/register", {
     method: "POST",
     body: { email: identityEmail, display_name: label, password },
