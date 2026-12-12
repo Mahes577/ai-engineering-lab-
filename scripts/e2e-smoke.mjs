@@ -87,6 +87,11 @@ const created = await call("/api/backend/v1/organizations", {
 });
 assert(created.status === 201, `organization creation failed: ${JSON.stringify(created.payload)}`);
 
+const ownMembership = await call(`/api/backend/v1/organizations/${created.payload.data.id}/members/me`, {
+  token: tokens.access_token,
+});
+assert(ownMembership.status === 200 && ownMembership.payload.data.permissions.includes("members.manage"), "current owner membership permissions were not returned");
+
 const organizations = await call("/api/backend/v1/organizations", { token: tokens.access_token });
 assert(organizations.status === 200 && organizations.payload.data.some(item => item.id === created.payload.data.id), "created organization was not listed");
 
@@ -126,6 +131,11 @@ const accepted = await call("/api/backend/v1/organizations/invitations/accept", 
   body: { token: invitation.payload.data.invitation_token },
 });
 assert(accepted.status === 200 && accepted.payload.data.accepted === true, "invitation acceptance failed");
+
+const memberSelf = await call(`/api/backend/v1/organizations/${created.payload.data.id}/members/me`, {
+  token: member.tokens.access_token,
+});
+assert(memberSelf.status === 200 && memberSelf.payload.data.permissions.includes("members.view"), "invited member could not read own permission context");
 
 const acceptedInvitations = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
   token: tokens.access_token,
