@@ -8,7 +8,7 @@ This repository currently contains a local-development Compose stack and a deplo
 - Set `DATABASE_URL` to a managed PostgreSQL endpoint with TLS enabled. Configuration rejects production URLs without `sslmode=require`, `verify-ca`, or `verify-full`; prefer `verify-full` with the provider CA configured.
 - Set `JWT_ACTIVE_KID` and `JWT_SIGNING_KEYS_JSON` from a secret manager. Use independent random keys of at least 32 bytes, retain previous keys only for the maximum token lifetime, and never store them in the repository.
 - Set `APP_BASE_URL` to the public HTTPS frontend origin.
-- Configure `SMTP_HOST`, `SMTP_PORT`, and `SMTP_FROM`; set `SMTP_USERNAME` and `SMTP_PASSWORD` together when the provider requires authentication. Port 587 with STARTTLS is the expected submission configuration.
+- Configure `SMTP_HOST`, `SMTP_PORT`, and `SMTP_FROM`; set `SMTP_USERNAME` and `SMTP_PASSWORD` together when the provider requires authentication. Verification delivery now requires STARTTLS and rejects SMTP servers that do not advertise it. Port 587 with STARTTLS is the expected submission configuration.
 - Set frontend server environment `BACKEND_API_URL` to the private API origin. Do not expose internal backend addresses or SMTP/JWT secrets as `NEXT_PUBLIC_*` variables.
 - Set strong, unique PostgreSQL and RabbitMQ credentials. Do not use the sample values in `.env.example`.
 
