@@ -34,11 +34,15 @@ func newIdentity(t *testing.T,a *auth.Service)(auth.User,auth.TokenPair) {
 }
 
 func TestEmailVerificationRequiredAndSingleUse(t *testing.T) {
- a,_,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ a,_,db,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
  email:=uuid.NewString()+"@example.test"
  user,token,err:=a.Register(ctx,email,"Pending User","correct-horse-battery-123")
  if err!=nil { t.Fatal(err) }
  if user.EmailVerifiedAt!=nil { t.Fatal("new account unexpectedly verified") }
+ repo:=auth.NewRepository(db)
+ oldJTI:=uuid.New()
+ if err=repo.CreateRefreshSession(ctx,user.ID,oldJTI,time.Now().Add(time.Hour));err!=nil { t.Fatal(err) }
+ if _,err=repo.RotateRefreshSession(ctx,oldJTI,uuid.New(),time.Now().Add(time.Hour));err!=auth.ErrNotFound { t.Fatalf("unverified account refresh session should be rejected, got %v",err) }
  if _,_,err=a.Login(ctx,email,"correct-horse-battery-123");err!=auth.ErrEmailNotVerified { t.Fatalf("unverified login should be rejected, got %v",err) }
  if err=a.VerifyEmail(ctx,token);err!=nil { t.Fatalf("verification failed: %v",err) }
  if err=a.VerifyEmail(ctx,token);err!=auth.ErrInvalidVerificationToken { t.Fatalf("verification token reuse should fail, got %v",err) }
