@@ -23,7 +23,7 @@ Requirements: Go 1.22+, Node.js 20+, npm, Docker Compose v2.
 ## API
 All API routes use `/api/v1`. Protected endpoints require `Authorization: Bearer <access_token>`. Success envelope: `{"data":...}`; error envelope: `{"error":{"code":"...","message":"..."}}`.
 
-- `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`
+- `POST /auth/register`, `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`
 - `GET/PATCH /users/me`
 - `POST/GET /organizations`, `GET/PATCH /organizations/:orgID`
 - `GET /organizations/:orgID/members`
@@ -36,7 +36,7 @@ Permission keys: `organization.view`, `organization.manage`, `members.view`, `me
 From `backend/`: `go run ./cmd/migrate up|down|status`; `go test ./...`; `go vet ./...`.
 For database integration tests, set `TEST_DATABASE_URL` to a dedicated migrated disposable PostgreSQL database and run `go test ./internal/integration -v`.
 
-Invitation creation returns a one-time token for trusted manual delivery; no email delivery is configured. Passwords use bcrypt; refresh tokens are persisted and rotated; invitation tokens are random, SHA-256 hashed and expire after seven days. No fake authentication, AI service or code execution is included.
+Account registration creates a pending account and sends a 24-hour, single-use email verification link. In development without SMTP, the API returns a local verification URL; in production, SMTP_HOST and SMTP_FROM are mandatory and the link is delivered by email. Configure SMTP_USERNAME/SMTP_PASSWORD together when authentication is required. Verification and resend endpoints are rate-limited; resend responses do not disclose whether an email is registered. Passwords use bcrypt; refresh tokens are persisted and rotated; invitation tokens are random, SHA-256 hashed and expire after seven days. No fake authentication, AI service or code execution is included.
 
 ## JWT signing-key rotation
 
