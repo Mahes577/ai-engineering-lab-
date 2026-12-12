@@ -45,10 +45,11 @@ func TestOrganizationPermissionBoundariesAndCrossOrganizationIsolation(t *testin
  a,o,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
  owner,_:=newIdentity(t,a);member,_:=newIdentity(t,a)
  orgA,err:=o.Create(ctx,owner.ID,"Workspace A","workspace-a-"+uuid.NewString());if err!=nil{t.Fatal(err)}
- orgB,err:=o.Create(ctx,owner.ID,"Workspace B","workspace-b-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ otherOwner,_:=newIdentity(t,a);orgB,err:=o.Create(ctx,otherOwner.ID,"Workspace B","workspace-b-"+uuid.NewString());if err!=nil{t.Fatal(err)}
  _,token,err:=o.Invite(ctx,orgA.ID,owner.ID,member.Email,[]string{organization.PermissionMembersManage});if err!=nil{t.Fatal(err)}
  if err=o.AcceptInvitation(ctx,member.ID,member.Email,token);err!=nil{t.Fatal(err)}
  if err=o.SetPermissions(ctx,member.ID,orgA.ID,member.ID,[]string{organization.PermissionOrganizationManage});err!=organization.ErrForbidden{t.Fatalf("self privilege escalation: %v",err)}
+ _,tokenB,err:=o.Invite(ctx,orgB.ID,otherOwner.ID,member.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)};if err=o.AcceptInvitation(ctx,member.ID,member.Email,tokenB);err!=nil{t.Fatal(err)}
  if err=o.SetPermissions(ctx,owner.ID,orgB.ID,member.ID,[]string{organization.PermissionMembersView});err!=organization.ErrForbidden{t.Fatalf("cross-organization permission mutation: %v",err)}
  if err=o.RemoveMember(ctx,owner.ID,orgB.ID,member.ID);err!=organization.ErrForbidden{t.Fatalf("cross-organization removal: %v",err)}
  if _,_,err=o.Invite(ctx,orgA.ID,member.ID,uuid.NewString()+"@example.test",[]string{organization.PermissionOrganizationManage});err!=organization.ErrForbidden{t.Fatalf("non-manager privileged invitation: %v",err)}
