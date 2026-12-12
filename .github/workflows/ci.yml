@@ -70,6 +70,8 @@ jobs:
           node-version: "20"
       - name: Install frontend dependencies
         run: npm install
+      - name: Audit frontend production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Lint frontend
         run: npm run lint
       - name: Typecheck frontend
