@@ -29,7 +29,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       }
       if (active) setReady(true);
     }).catch(() => {
-      if (active) setReady(true);
+      sessionStorage.removeItem("ail_access_token");
+      sessionStorage.removeItem("ail_refresh_token");
+      sessionStorage.removeItem("ail_user");
+      if (active) router.replace("/login");
     });
     return () => { active = false; };
   }, [pathname, router]);
