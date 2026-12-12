@@ -6,7 +6,7 @@ Unified platform for learners, independent developers and organizations. One acc
 Requirements: Go 1.22+, Node.js 20+, npm, Docker Compose v2.
 
 1. Copy `.env.example` to `.env`.
-2. Replace PostgreSQL and RabbitMQ passwords. Set `JWT_SECRET` to a cryptographically random value of at least 32 bytes. Never commit `.env`.
+2. Replace PostgreSQL and RabbitMQ passwords. Set `JWT_ACTIVE_KID` and `JWT_SIGNING_KEYS_JSON` using a cryptographically random key of at least 32 bytes (hex-encoded). Never commit `.env` or real signing keys.
 3. Start infrastructure: `docker compose up -d`.
 4. Ensure `DATABASE_URL` uses the same PostgreSQL credentials and database, with host `localhost`.
 5. From `backend/`, load environment and migrate: `set -a && source ../.env && set +a && go run ./cmd/migrate up`.
