@@ -60,7 +60,7 @@ func(r *Repository)RotateRefreshSession(ctx context.Context,oldJTI,newJTI uuid.U
  var revokedAt *time.Time
  var wasRotated bool
  var sessionExpiry time.Time
- e=tx.QueryRow(ctx,`SELECT user_id,revoked_at,(replaced_by IS NOT NULL),expires_at FROM refresh_sessions WHERE jti=$1 FOR UPDATE`,oldJTI).Scan(&user,&revokedAt,&wasRotated,&sessionExpiry)
+ e=tx.QueryRow(ctx,`SELECT user_id,revoked_at,(replaced_by IS NOT NULL),expires_at FROM refresh_sessions rs WHERE jti=$1 AND EXISTS(SELECT 1 FROM users u WHERE u.id=rs.user_id AND u.email_verified_at IS NOT NULL) FOR UPDATE`,oldJTI).Scan(&user,&revokedAt,&wasRotated,&sessionExpiry)
  if errors.Is(e,pgx.ErrNoRows){return uuid.Nil,ErrNotFound};if e!=nil{return uuid.Nil,e}
  if revokedAt!=nil {
   if wasRotated {
