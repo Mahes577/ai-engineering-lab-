@@ -10,8 +10,7 @@ let refreshInFlight: { token: string; promise: Promise<TokenResponse | null> } |
 function renewSession(refreshToken: string): Promise<TokenResponse | null> {
   if (refreshInFlight?.token === refreshToken) return refreshInFlight.promise;
 
-  let promise: Promise<TokenResponse | null>;
-  promise = (async () => {
+  const promise = (async () => {
     try {
       const response = await fetch("/api/backend/v1/auth/refresh", {
         method: "POST",
@@ -30,7 +29,7 @@ function renewSession(refreshToken: string): Promise<TokenResponse | null> {
     } catch {
       return null;
     } finally {
-      if (refreshInFlight?.promise === promise) refreshInFlight = null;
+      if (refreshInFlight?.token === refreshToken) refreshInFlight = null;
     }
   })();
 
