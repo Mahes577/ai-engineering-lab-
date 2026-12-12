@@ -177,6 +177,30 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
     finally { setBusy(""); }
   }
 
+  async function reissueInvitation(invitation: Invitation) {
+    setBusy(`invite:${invitation.id}`); setError(""); setNotice(""); setInviteLink("");
+    try {
+      const result = await apiRequest<{ invitation: Invitation; invitation_token: string }>(
+        `/organizations/${organizationId}/invitations`,
+        { method: "POST", body: JSON.stringify({ email: invitation.email, permissions: invitation.permissions }) },
+      );
+      const link = `${window.location.origin}/dashboard/invitations/accept?organization=${organizationId}#token=${encodeURIComponent(result.invitation_token)}`;
+      setInviteLink(link);
+      if (invitation.status === "pending") {
+        try {
+          await apiRequest<{ revoked: boolean }>(`/organizations/${organizationId}/invitations/${invitation.id}`, { method: "DELETE" });
+          setNotice("A replacement invitation was created and the previous link was revoked. Copy the new link below.");
+        } catch {
+          setNotice("A new invitation was created, but the previous link could not be revoked. Revoke the older invitation manually.");
+        }
+      } else {
+        setNotice("A new invitation link was created. Copy and share it with the teammate.");
+      }
+      await load();
+    } catch (e) { setError(message(e)); }
+    finally { setBusy(""); }
+  }
+
   async function revokeInvitation(invitation: Invitation) {
     if (!window.confirm(`Revoke the invitation for ${invitation.email}?`)) return;
     setBusy(`invite:${invitation.id}`); setError(""); setNotice("");
@@ -227,7 +251,7 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
 
     {canManageMembers && <div className="rounded-2xl border bg-white p-6">
       <div className="flex items-center gap-3"><span className="rounded-xl bg-slate-100 p-3"><MailPlus size={19}/></span><div><h2 className="font-bold">Invitations</h2><p className="mt-1 text-sm text-slate-500">Track pending, accepted, revoked and expired invitations.</p></div></div>
-      {invitations.length === 0 ? <p className="mt-5 text-sm text-slate-500">No invitations have been created yet.</p> : <><div className="mt-5 grid gap-3 sm:grid-cols-[1fr_180px]"><label className="text-xs font-semibold text-slate-500">Search invitations<input type="search" value={invitationQuery} onChange={event => setInvitationQuery(event.target.value)} placeholder="Email or permission" className="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm font-normal text-slate-900"/></label><label className="text-xs font-semibold text-slate-500">Invitation status<select value={invitationStatus} onChange={event => setInvitationStatus(event.target.value)} className="mt-1.5 w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-normal text-slate-900"><option value="all">All statuses</option><option value="pending">Pending</option><option value="accepted">Accepted</option><option value="revoked">Revoked</option><option value="expired">Expired</option></select></label></div><p className="mt-3 text-xs text-slate-400">Showing {filteredInvitations.length} of {invitations.length} invitations</p><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-400"><th className="pb-3 font-semibold">EMAIL</th><th className="pb-3 font-semibold">STATUS</th><th className="pb-3 font-semibold">EXPIRES</th><th className="pb-3 font-semibold">ACCESS</th><th className="pb-3"/></tr></thead><tbody>{filteredInvitations.map(invitation=><tr key={invitation.id} className="border-b last:border-0"><td className="py-4 font-medium">{invitation.email}</td><td className="py-4"><Status value={invitation.status}/></td><td className="py-4 text-xs text-slate-500">{new Date(invitation.expires_at).toLocaleDateString()}</td><td className="py-4"><div className="flex max-w-52 flex-wrap gap-1">{invitation.permissions.map(permission=><span key={permission} className="rounded bg-slate-100 px-1.5 py-1 text-[10px] text-slate-600">{permission}</span>)}</div></td><td className="py-4 text-right">{invitation.status === "pending" && <button onClick={() => revokeInvitation(invitation)} disabled={busy === `invite:${invitation.id}`} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50">Revoke</button>}</td></tr>)}</tbody></table></div></>}
+      {invitations.length === 0 ? <p className="mt-5 text-sm text-slate-500">No invitations have been created yet.</p> : <><div className="mt-5 grid gap-3 sm:grid-cols-[1fr_180px]"><label className="text-xs font-semibold text-slate-500">Search invitations<input type="search" value={invitationQuery} onChange={event => setInvitationQuery(event.target.value)} placeholder="Email or permission" className="mt-1.5 w-full rounded-xl border px-3 py-2.5 text-sm font-normal text-slate-900"/></label><label className="text-xs font-semibold text-slate-500">Invitation status<select value={invitationStatus} onChange={event => setInvitationStatus(event.target.value)} className="mt-1.5 w-full rounded-xl border bg-white px-3 py-2.5 text-sm font-normal text-slate-900"><option value="all">All statuses</option><option value="pending">Pending</option><option value="accepted">Accepted</option><option value="revoked">Revoked</option><option value="expired">Expired</option></select></label></div><p className="mt-3 text-xs text-slate-400">Showing {filteredInvitations.length} of {invitations.length} invitations</p><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-400"><th className="pb-3 font-semibold">EMAIL</th><th className="pb-3 font-semibold">STATUS</th><th className="pb-3 font-semibold">EXPIRES</th><th className="pb-3 font-semibold">ACCESS</th><th className="pb-3"/></tr></thead><tbody>{filteredInvitations.map(invitation=><tr key={invitation.id} className="border-b last:border-0"><td className="py-4 font-medium">{invitation.email}</td><td className="py-4"><Status value={invitation.status}/></td><td className="py-4 text-xs text-slate-500">{new Date(invitation.expires_at).toLocaleDateString()}</td><td className="py-4"><div className="flex max-w-52 flex-wrap gap-1">{invitation.permissions.map(permission=><span key={permission} className="rounded bg-slate-100 px-1.5 py-1 text-[10px] text-slate-600">{permission}</span>)}</div></td><td className="py-4 text-right">{canInvite && invitation.status !== "accepted" && <div className="flex justify-end gap-2"><button onClick={() => reissueInvitation(invitation)} disabled={busy === `invite:${invitation.id}`} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">{busy === `invite:${invitation.id}` ? "Working…" : "Reissue link"}</button>{invitation.status === "pending" && <button onClick={() => revokeInvitation(invitation)} disabled={busy === `invite:${invitation.id}`} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50">Revoke</button>}</div>}</td></tr>)}</tbody></table></div></>}
     </div>}
   </section>;
 }
