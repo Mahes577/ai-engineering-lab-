@@ -228,3 +228,22 @@ ORDER BY i.created_at DESC`,org)
  if e=tx.Commit(ctx);e!=nil{return nil,e}
  return out,nil
 }
+
+
+func (r *Repository) CurrentMemberAuthorized(ctx context.Context,actor,org uuid.UUID)(Member,error) {
+ tx,e:=r.db.Begin(ctx);if e!=nil{return Member{},e};defer tx.Rollback(ctx)
+ if e=lockOrganization(ctx,tx,org);e!=nil{return Member{},e}
+ var member Member
+ e=tx.QueryRow(ctx,`
+SELECT u.id,u.email,u.display_name,m.status,
+ COALESCE(array_agg(p.permission) FILTER (WHERE p.permission IS NOT NULL),'{}'),
+ m.created_at
+FROM organization_memberships m
+JOIN users u ON u.id=m.user_id
+LEFT JOIN organization_membership_permissions p ON p.membership_id=m.id
+WHERE m.organization_id=$1 AND m.user_id=$2 AND m.status='active'
+GROUP BY u.id,m.id`,org,actor).Scan(&member.UserID,&member.Email,&member.DisplayName,&member.Status,&member.Permissions,&member.JoinedAt)
+ if errors.Is(e,pgx.ErrNoRows){return Member{},ErrNotFound};if e!=nil{return Member{},e}
+ if e=tx.Commit(ctx);e!=nil{return Member{},e}
+ return member,nil
+}
