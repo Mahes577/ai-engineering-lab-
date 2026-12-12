@@ -115,7 +115,7 @@ func (r *Repository) AcceptInvitation(ctx context.Context,user uuid.UUID,email s
  // Serialize invitation acceptance and permission changes against the organization row.
  if e=lockOrganization(ctx,tx,org);e!=nil{return e}
  mid:=uuid.New()
- e=tx.QueryRow(ctx,`INSERT INTO organization_memberships(id,organization_id,user_id,status) VALUES($1,$2,$3,'active') ON CONFLICT(organization_id,user_id) DO UPDATE SET status='active',updated_at=NOW() RETURNING id`,mid,org,user).Scan(&mid)
+ e=tx.QueryRow(ctx,`INSERT INTO organization_memberships(id,organization_id,user_id,status) VALUES($1,$2,$3,'active') RETURNING id`,mid,org,user).Scan(&mid)
  if e!=nil{return e}
  rows,e:=tx.Query(ctx,`SELECT permission FROM organization_invitation_permissions WHERE invitation_id=$1`,iid);if e!=nil{return e}
  var ps []string;for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};ps=append(ps,p)}

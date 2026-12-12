@@ -37,6 +37,12 @@ jobs:
         working-directory: backend
       - run: go run ./cmd/migrate up
         working-directory: backend
+      - run: go run ./cmd/migrate down
+        working-directory: backend
+      - run: go run ./cmd/migrate up
+        working-directory: backend
+      - run: go run ./cmd/migrate status
+        working-directory: backend
       - run: go test -race ./...
         working-directory: backend
       - run: go vet ./...
