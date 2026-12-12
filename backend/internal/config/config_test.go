@@ -11,3 +11,29 @@ func TestLoadRejectsShortKey(t *testing.T){validEnv(t);t.Setenv("JWT_SIGNING_KEY
 func TestLoadRejectsInvalidLogLevel(t *testing.T){validEnv(t);t.Setenv("LOG_LEVEL","verbose");if _,e:=Load();e==nil{t.Fatal("expected LOG_LEVEL validation error")}}
 
 func TestLoadRejectsInvalidPort(t *testing.T){for _,port:=range []string{"0","65536","abc","-1"}{t.Run(port,func(t *testing.T){validEnv(t);t.Setenv("API_PORT",port);if _,err:=Load();err==nil{t.Fatalf("expected invalid port %q to fail",port)}})}}
+
+func TestProductionRequiresSMTPAndHTTPSVerificationDelivery(t *testing.T) {
+    validEnv(t)
+    t.Setenv("APP_ENV", "production")
+    t.Setenv("APP_BASE_URL", "https://app.example.test")
+    t.Setenv("SMTP_HOST", "")
+    t.Setenv("SMTP_FROM", "")
+    if _, err := Load(); err == nil { t.Fatal("production must reject missing SMTP configuration") }
+
+    t.Setenv("SMTP_HOST", "smtp.example.test")
+    t.Setenv("SMTP_FROM", "AI Engineering Lab <no-reply@example.test>")
+    if _, err := Load(); err != nil { t.Fatalf("valid production SMTP config rejected: %v", err) }
+}
+
+func TestLoadRejectsIncompleteSMTPCredentials(t *testing.T) {
+    validEnv(t)
+    t.Setenv("SMTP_USERNAME", "mailer")
+    t.Setenv("SMTP_PASSWORD", "")
+    if _, err := Load(); err == nil { t.Fatal("incomplete SMTP credentials must be rejected") }
+}
+
+func TestLoadRejectsInvalidSMTPPort(t *testing.T) {
+    validEnv(t)
+    t.Setenv("SMTP_PORT", "70000")
+    if _, err := Load(); err == nil { t.Fatal("invalid SMTP port must be rejected") }
+}
