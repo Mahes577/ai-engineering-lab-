@@ -77,6 +77,7 @@ func (r *Repository) SetPermissions(ctx context.Context,actor,org,user uuid.UUID
  var mid uuid.UUID;var targetIsManager bool
  e=tx.QueryRow(ctx,`SELECT m.id,EXISTS(SELECT 1 FROM organization_membership_permissions p WHERE p.membership_id=m.id AND p.permission=$3) FROM organization_memberships m WHERE m.organization_id=$1 AND m.user_id=$2 AND m.status='active' FOR UPDATE`,org,user,PermissionOrganizationManage).Scan(&mid,&targetIsManager)
  if errors.Is(e,pgx.ErrNoRows){return ErrNotFound};if e!=nil{return e}
+ if targetIsManager && actor!=user && !manager { return ErrForbidden }
  willBeManager:=false;for _,p:=range ps{if p==PermissionOrganizationManage{willBeManager=true}}
  if targetIsManager&&!willBeManager {
   var n int;e=tx.QueryRow(ctx,`SELECT COUNT(*) FROM organization_memberships m JOIN organization_membership_permissions p ON p.membership_id=m.id WHERE m.organization_id=$1 AND m.user_id<>$2 AND m.status='active' AND p.permission=$3`,org,user,PermissionOrganizationManage).Scan(&n)
@@ -93,6 +94,7 @@ func (r *Repository) RemoveMember(ctx context.Context,actor,org,user uuid.UUID)e
  var mid uuid.UUID;var manager bool
  e=tx.QueryRow(ctx,`SELECT m.id,EXISTS(SELECT 1 FROM organization_membership_permissions p WHERE p.membership_id=m.id AND p.permission=$3) FROM organization_memberships m WHERE m.organization_id=$1 AND m.user_id=$2 AND m.status='active' FOR UPDATE`,org,user,PermissionOrganizationManage).Scan(&mid,&manager)
  if errors.Is(e,pgx.ErrNoRows){return ErrNotFound};if e!=nil{return e}
+ actorManager,e:=isManager(ctx,tx,actor,org);if e!=nil{return e};if manager && actor!=user && !actorManager{return ErrForbidden}
  if manager{var n int;e=tx.QueryRow(ctx,`SELECT COUNT(*) FROM organization_memberships m JOIN organization_membership_permissions p ON p.membership_id=m.id WHERE m.organization_id=$1 AND m.user_id<>$2 AND m.status='active' AND p.permission=$3`,org,user,PermissionOrganizationManage).Scan(&n);if e!=nil{return e};if n==0{return ErrLastManager}}
  if _,e=tx.Exec(ctx,`DELETE FROM organization_memberships WHERE id=$1`,mid);e!=nil{return e};return tx.Commit(ctx)
 }
