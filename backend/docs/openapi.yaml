@@ -103,6 +103,18 @@ paths:
       description: Returns one-time token for manual delivery; no email service is configured.
       responses:
         "201": {description: Invitation created}
+  /api/v1/organizations/{orgID}/invitations/{invitationID}:
+    parameters:
+      - {name: orgID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: invitationID, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      security: [{bearerAuth: []}]
+      summary: Revoke a pending invitation (members.manage)
+      responses:
+        "200": {description: Revoked; repeated revocation is idempotent}
+        "403": {description: Insufficient organization permission}
+        "404": {description: Invitation not found}
+        "409": {description: Invitation has already been accepted}
   /api/v1/organizations/invitations/accept:
     post:
       security: [{bearerAuth: []}]
