@@ -70,9 +70,7 @@ func (s *SMTPEmailSender) SendVerification(ctx context.Context, email, displayNa
     if err != nil { return fmt.Errorf("initialize verification SMTP client: %w", err) }
     defer client.Close()
 
-    if _, supported, extensionErr := client.Extension("STARTTLS"); extensionErr != nil {
-        return fmt.Errorf("check SMTP STARTTLS support: %w", extensionErr)
-    } else if !supported {
+    if supported, _ := client.Extension("STARTTLS"); !supported {
         return fmt.Errorf("verification SMTP server does not advertise STARTTLS")
     }
     if err := client.StartTLS(&tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12}); err != nil {
