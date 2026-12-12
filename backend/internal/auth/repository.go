@@ -29,8 +29,17 @@ func(r *Repository)CreateVerificationTokenForEmail(ctx context.Context,email str
 
 func(r *Repository)VerifyEmailToken(ctx context.Context,tokenHash []byte)error{
  tx,e:=r.db.Begin(ctx);if e!=nil{return e};defer tx.Rollback(ctx)
- var id,userID uuid.UUID
- e=tx.QueryRow(ctx,`SELECT id,user_id FROM email_verification_tokens WHERE token_hash=$1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>NOW() FOR UPDATE`,tokenHash).Scan(&id,&userID)
+ // Keep the lock order consistent with CreateVerificationTokenForEmail:
+ // lock the user first, then the token rows. This avoids a user/token
+ // deadlock when verification races with a resend request.
+ var userID uuid.UUID
+ e=tx.QueryRow(ctx,`SELECT user_id FROM email_verification_tokens WHERE token_hash=$1`,tokenHash).Scan(&userID)
+ if errors.Is(e,pgx.ErrNoRows){return ErrInvalidVerificationToken};if e!=nil{return e}
+ var lockedUser uuid.UUID
+ e=tx.QueryRow(ctx,`SELECT id FROM users WHERE id=$1 FOR UPDATE`,userID).Scan(&lockedUser)
+ if errors.Is(e,pgx.ErrNoRows){return ErrInvalidVerificationToken};if e!=nil{return e}
+ var id uuid.UUID
+ e=tx.QueryRow(ctx,`SELECT id FROM email_verification_tokens WHERE token_hash=$1 AND user_id=$2 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>NOW() FOR UPDATE`,tokenHash,userID).Scan(&id)
  if errors.Is(e,pgx.ErrNoRows){return ErrInvalidVerificationToken};if e!=nil{return e}
  if _,e=tx.Exec(ctx,`UPDATE users SET email_verified_at=COALESCE(email_verified_at,NOW()),updated_at=NOW() WHERE id=$1`,userID);e!=nil{return e}
  if _,e=tx.Exec(ctx,`UPDATE email_verification_tokens SET consumed_at=NOW() WHERE id=$1`,id);e!=nil{return e}
