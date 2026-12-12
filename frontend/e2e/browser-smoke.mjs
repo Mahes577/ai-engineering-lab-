@@ -24,7 +24,11 @@ try {
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("heading", { name: "Make room for better engineering." }).waitFor();
 
+  // Force an expired access token while retaining the refresh token.
+  // Navigation must transparently rotate the session and keep the user signed in.
+  await page.evaluate(() => sessionStorage.setItem("ail_access_token", "expired-access-token"));
   await page.getByRole("link", { name: "Organizations" }).first().click();
+  await page.getByRole("heading", { name: "Organizations" }).waitFor();
   await page.getByLabel("Organization name").fill("Browser Test Workspace");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Browser Test Workspace" }).waitFor();
