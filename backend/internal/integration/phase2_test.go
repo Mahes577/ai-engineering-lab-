@@ -266,3 +266,19 @@ func TestAuthorizedInvitationListingShowsLifecycleAndPermissions(t *testing.T) {
  rows,err=o.InvitationsAuthorized(ctx,owner.ID,org.ID);if err!=nil{t.Fatal(err)}
  if len(rows)!=1||rows[0].Status!="revoked"{t.Fatalf("revoked invitation status missing: %+v",rows)}
 }
+
+
+func TestCurrentMemberPermissionsAreReadableWithoutMemberDirectoryPermission(t *testing.T) {
+ a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ owner,_:=newIdentity(t,a);member,_:=newIdentity(t,a)
+ org,err:=o.Create(ctx,owner.ID,"Own Permission Context","own-permissions-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ _,token,err:=o.Invite(ctx,org.ID,owner.ID,member.Email,[]string{organization.PermissionOrganizationView,organization.PermissionMembersInvite});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,member.ID,member.Email,token);err!=nil{t.Fatal(err)}
+ own,err:=o.CurrentMemberAuthorized(ctx,member.ID,org.ID);if err!=nil{t.Fatal(err)}
+ if own.UserID!=member.ID||!containsPermission(own.Permissions,organization.PermissionMembersInvite){t.Fatalf("current membership permissions missing: %+v",own)}
+ if containsPermission(own.Permissions,organization.PermissionMembersView){t.Fatal("test member unexpectedly has member-directory permission")}
+ if _,err=o.MembersAuthorized(ctx,member.ID,org.ID);err!=organization.ErrForbidden{t.Fatalf("member directory should remain restricted, got %v",err)}
+ if _,err=o.CurrentMemberAuthorized(ctx,owner.ID,uuid.New());err!=organization.ErrNotFound{t.Fatalf("non-member current membership should be not found, got %v",err)}
+}
+
+func containsPermission(permissions []string,want string)bool{for _,permission:=range permissions{if permission==want{return true}};return false}
