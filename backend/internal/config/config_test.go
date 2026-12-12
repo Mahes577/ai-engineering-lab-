@@ -9,3 +9,5 @@ func TestLoadRejectsMissingActiveKey(t *testing.T){validEnv(t);t.Setenv("JWT_ACT
 func TestLoadRejectsUnknownActiveKey(t *testing.T){validEnv(t);t.Setenv("JWT_ACTIVE_KID","unknown");if _,e:=Load();e==nil{t.Fatal("expected unknown active key error")}}
 func TestLoadRejectsShortKey(t *testing.T){validEnv(t);t.Setenv("JWT_SIGNING_KEYS_JSON",`{"v2":"abcd"}`);if _,e:=Load();e==nil{t.Fatal("expected short key error")}}
 func TestLoadRejectsInvalidLogLevel(t *testing.T){validEnv(t);t.Setenv("LOG_LEVEL","verbose");if _,e:=Load();e==nil{t.Fatal("expected LOG_LEVEL validation error")}}
+
+func TestLoadRejectsInvalidPort(t *testing.T){for _,port:=range []string{"0","65536","abc","-1"}{t.Run(port,func(t *testing.T){validEnv(t);t.Setenv("API_PORT",port);if _,err:=Load();err==nil{t.Fatalf("expected invalid port %q to fail",port)}})}}
