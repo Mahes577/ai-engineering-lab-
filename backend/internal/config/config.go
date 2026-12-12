@@ -4,9 +4,11 @@ import (
     "encoding/hex"
     "encoding/json"
     "fmt"
+    "net/netip"
     "net/url"
     "os"
     "regexp"
+    "strings"
     "strconv"
     "time"
 )
@@ -17,6 +19,7 @@ type Config struct {
     JWTVerificationKeys map[string][]byte
     AccessTokenTTL, RefreshTokenTTL time.Duration
     SMTPHost, SMTPPort, SMTPUsername, SMTPPassword, SMTPFrom, AppBaseURL string
+    TrustedProxyCIDRs []netip.Prefix
 }
 
 var keyIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -41,6 +44,15 @@ func Load() (Config, error) {
     databaseURL, err := url.Parse(c.DatabaseURL)
     if err != nil || (databaseURL.Scheme != "postgres" && databaseURL.Scheme != "postgresql") || databaseURL.Host == "" {
         return Config{}, fmt.Errorf("DATABASE_URL must be a valid PostgreSQL URL")
+    }
+    if rawTrustedProxies := strings.TrimSpace(os.Getenv("TRUSTED_PROXY_CIDRS")); rawTrustedProxies != "" {
+        for _, item := range strings.Split(rawTrustedProxies, ",") {
+            prefix, parseErr := netip.ParsePrefix(strings.TrimSpace(item))
+            if parseErr != nil {
+                return Config{}, fmt.Errorf("TRUSTED_PROXY_CIDRS contains an invalid CIDR")
+            }
+            c.TrustedProxyCIDRs = append(c.TrustedProxyCIDRs, prefix.Masked())
+        }
     }
     c.JWTActiveKeyID = os.Getenv("JWT_ACTIVE_KID")
     raw := os.Getenv("JWT_SIGNING_KEYS_JSON")
