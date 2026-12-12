@@ -58,3 +58,7 @@ func (s *Service) AcceptInvitation(ctx context.Context,u uuid.UUID,email,token s
 func (s *Service) RevokeInvitation(ctx context.Context,actor,org,invitation uuid.UUID)error {
  return s.repo.RevokeInvitation(ctx,actor,org,invitation)
 }
+
+func (s *Service) InvitationsAuthorized(ctx context.Context,actor,org uuid.UUID)([]Invitation,error) {
+ return s.repo.InvitationsAuthorized(ctx,actor,org)
+}
