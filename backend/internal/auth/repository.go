@@ -59,7 +59,27 @@ func(r *Repository)GetUserByEmail(ctx context.Context,email string)(User,string,
 func(r *Repository)GetUserByID(ctx context.Context,id uuid.UUID)(User,error){var u User;e:=r.db.QueryRow(ctx,`SELECT id,email,display_name,email_verified_at,created_at,updated_at FROM users WHERE id=$1`,id).Scan(&u.ID,&u.Email,&u.DisplayName,&u.EmailVerifiedAt,&u.CreatedAt,&u.UpdatedAt);if errors.Is(e,pgx.ErrNoRows){return User{},ErrNotFound};return u,e}
 func(r *Repository)UpdateProfile(ctx context.Context,id uuid.UUID,name string)(User,error){var u User;e:=r.db.QueryRow(ctx,`UPDATE users SET display_name=$2,updated_at=NOW() WHERE id=$1 RETURNING id,email,display_name,email_verified_at,created_at,updated_at`,id,name).Scan(&u.ID,&u.Email,&u.DisplayName,&u.EmailVerifiedAt,&u.CreatedAt,&u.UpdatedAt);if errors.Is(e,pgx.ErrNoRows){return User{},ErrNotFound};return u,e}
 func(r *Repository)CreateRefreshSession(ctx context.Context,user,jti uuid.UUID,expiry time.Time)error{_,e:=r.db.Exec(ctx,`INSERT INTO refresh_sessions(jti,user_id,expires_at) VALUES($1,$2,$3)`,jti,user,expiry);return e}
-func(r *Repository)RevokeRefreshSession(ctx context.Context,jti uuid.UUID)error{_,e:=r.db.Exec(ctx,`UPDATE refresh_sessions SET revoked_at=NOW() WHERE jti=$1 AND revoked_at IS NULL`,jti);return e}
+func(r *Repository)RevokeRefreshSession(ctx context.Context,jti uuid.UUID)error{
+ tx,e:=r.db.Begin(ctx);if e!=nil{return e};defer tx.Rollback(ctx)
+ var found uuid.UUID
+ e=tx.QueryRow(ctx,`SELECT jti FROM refresh_sessions WHERE jti=$1 FOR UPDATE`,jti).Scan(&found)
+ if errors.Is(e,pgx.ErrNoRows){return nil};if e!=nil{return e}
+ // Logging out with an older rotated token must revoke its entire descendant
+ // chain too, otherwise another tab can keep the session alive.
+ _,e=tx.Exec(ctx,`
+WITH RECURSIVE family(jti) AS (
+ SELECT jti FROM refresh_sessions WHERE jti=$1
+ UNION ALL
+ SELECT s.replaced_by
+ FROM refresh_sessions s JOIN family f ON s.jti=f.jti
+ WHERE s.replaced_by IS NOT NULL
+)
+UPDATE refresh_sessions
+SET revoked_at=COALESCE(revoked_at,NOW())
+WHERE jti IN (SELECT jti FROM family)`,jti)
+ if e!=nil{return e}
+ return tx.Commit(ctx)
+}
 func(r *Repository)RotateRefreshSession(ctx context.Context,oldJTI,newJTI uuid.UUID,expiry time.Time)(uuid.UUID,error){
  tx,e:=r.db.Begin(ctx);if e!=nil{return uuid.Nil,e};defer tx.Rollback(ctx)
  // Lock the presented session so simultaneous refresh attempts serialize.
