@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+
+type TokenResponse = { data?: { access_token?: string; refresh_token?: string } };
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -11,15 +12,42 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    const token = sessionStorage.getItem("ail_access_token");
-    if (!token) {
-      router.replace("/login");
-      return () => { active = false; };
-    }
-    fetch("/api/backend/v1/users/me", {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    }).then(async response => {
+    async function validateSession() {
+      let access = sessionStorage.getItem("ail_access_token");
+      const refresh = sessionStorage.getItem("ail_refresh_token");
+      if (!access) {
+        router.replace("/login");
+        return;
+      }
+
+      let response = await fetch("/api/backend/v1/users/me", {
+        headers: { Authorization: `Bearer ${access}` },
+        cache: "no-store",
+      });
+
+      if (response.status === 401 && refresh) {
+        const renewed = await fetch("/api/backend/v1/auth/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refresh }),
+          cache: "no-store",
+        });
+        if (renewed.ok) {
+          const payload = await renewed.json() as TokenResponse;
+          const nextAccess = payload.data?.access_token;
+          const nextRefresh = payload.data?.refresh_token;
+          if (nextAccess && nextRefresh) {
+            sessionStorage.setItem("ail_access_token", nextAccess);
+            sessionStorage.setItem("ail_refresh_token", nextRefresh);
+            access = nextAccess;
+            response = await fetch("/api/backend/v1/users/me", {
+              headers: { Authorization: `Bearer ${access}` },
+              cache: "no-store",
+            });
+          }
+        }
+      }
+
       if (!response.ok) {
         sessionStorage.removeItem("ail_access_token");
         sessionStorage.removeItem("ail_refresh_token");
@@ -28,7 +56,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         return;
       }
       if (active) setReady(true);
-    }).catch(() => {
+    }
+
+    validateSession().catch(() => {
       sessionStorage.removeItem("ail_access_token");
       sessionStorage.removeItem("ail_refresh_token");
       sessionStorage.removeItem("ail_user");
