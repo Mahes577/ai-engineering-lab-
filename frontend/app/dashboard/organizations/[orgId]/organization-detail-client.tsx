@@ -87,9 +87,10 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
     const initialPermissions = permissions
       .filter(permission => canManageWorkspace || membership.permissions.includes(permission.key))
       .map(permission => permission.key);
-    setInvitePermissions(initialPermissions.includes("organization.view")
-      ? ["organization.view", "members.view"].filter(value => initialPermissions.includes(value))
-      : initialPermissions.slice(0, 2));
+    const preferredPermissions = ["organization.view", "members.view", "members.invite"]
+      .filter(value => initialPermissions.includes(value))
+      .slice(0, 2);
+    setInvitePermissions(preferredPermissions.length ? preferredPermissions : initialPermissions.slice(0, 2));
 
     if (canManage) {
       const invites = await apiRequest<Invitation[]>(`/organizations/${organizationId}/invitations`);
