@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Building2, Check, Copy, LoaderCircle, MailPlus, Pencil, RefreshCw, Shield, Trash2, UserRound, Users } from "lucide-react";
+import { ArrowLeft, Building2, Copy, LoaderCircle, MailPlus, Pencil, RefreshCw, Shield, Trash2, UserRound, Users } from "lucide-react";
 import { APIError, apiRequest } from "@/lib/api";
 
 type Organization = { id: string; name: string; slug: string; created_at: string; updated_at: string };
@@ -44,7 +44,6 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [memberAccess, setMemberAccess] = useState(true);
-  const [invitationAccess, setInvitationAccess] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -73,7 +72,11 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
       setMemberAccess(true);
       const self = rows.find(row => row.user_id === me.id);
       const canManage = Boolean(self?.permissions.includes("members.manage"));
-      setInvitationAccess(canManage);
+      const canManageWorkspace = Boolean(self?.permissions.includes("organization.manage"));
+      const initialPermissions = permissions
+        .filter(permission => canManageWorkspace || self?.permissions.includes(permission.key))
+        .map(permission => permission.key);
+      setInvitePermissions(initialPermissions.includes("organization.view") ? ["organization.view", "members.view"].filter(value => initialPermissions.includes(value)) : initialPermissions.slice(0, 2));
       if (canManage) {
         const invites = await apiRequest<Invitation[]>(`/organizations/${organizationId}/invitations`);
         setInvitations(invites);
@@ -83,7 +86,6 @@ export default function OrganizationDetailClient({ organizationId }: { organizat
     } catch (e) {
       if (e instanceof APIError && e.status === 403) {
         setMemberAccess(false);
-        setInvitationAccess(false);
         setMembers([]);
         setInvitations([]);
       } else {
