@@ -137,3 +137,23 @@ func TestOrganizationRenameRechecksManagerPermissionAtomically(t *testing.T) {
  if updated.Name!="Authorized Rename"{t.Fatalf("organization name not updated: %q",updated.Name)}
  if _,err=o.UpdateAuthorized(ctx,owner.ID,uuid.New(),"Missing Organization");err!=organization.ErrNotFound{t.Fatalf("missing organization should return not found, got %v",err)}
 }
+
+
+func TestRegistrationRollsBackUserWhenRefreshSessionInsertFails(t *testing.T) {
+ a,_,db,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ existing,_:=newIdentity(t,a)
+ var existingJTI uuid.UUID
+ if err:=db.QueryRow(ctx,`SELECT jti FROM refresh_sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`,existing.ID).Scan(&existingJTI);err!=nil{t.Fatal(err)}
+ newID:=uuid.New()
+ _,err:=auth.NewRepository(db).CreateUserWithRefreshSession(ctx,newID,uuid.NewString()+"@example.test","Atomic User","test-hash",existingJTI,time.Now().Add(time.Hour))
+ if err==nil{t.Fatal("expected duplicate refresh-session ID to fail")}
+ if _,err=auth.NewRepository(db).GetUserByID(ctx,newID);err!=auth.ErrNotFound{t.Fatalf("user insert was not rolled back: %v",err)}
+}
+
+func TestLoginAndRefreshPreserveDatabaseErrors(t *testing.T) {
+ a,_,db,closeDB:=testServices(t);defer closeDB()
+ user,pair:=newIdentity(t,a)
+ db.Close()
+ if _,_,err:=a.Login(context.Background(),user.Email,"wrong-password");err==nil||err==auth.ErrInvalidCredentials{t.Fatalf("database failure must not be reported as invalid credentials: %v",err)}
+ if _,err:=a.Refresh(context.Background(),pair.RefreshToken);err==nil||err==auth.ErrInvalidToken{t.Fatalf("database failure must not be reported as invalid refresh token: %v",err)}
+}
