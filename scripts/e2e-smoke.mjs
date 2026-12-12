@@ -127,6 +127,11 @@ const accepted = await call("/api/backend/v1/organizations/invitations/accept", 
 });
 assert(accepted.status === 200 && accepted.payload.data.accepted === true, "invitation acceptance failed");
 
+const acceptedInvitations = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
+  token: tokens.access_token,
+});
+assert(acceptedInvitations.status === 200 && acceptedInvitations.payload.data.find(item => item.id === invitation.payload.data.invitation.id)?.status === "accepted", "accepted invitation status was not reflected in listing");
+
 const memberList = await call(`/api/backend/v1/organizations/${created.payload.data.id}/members`, {
   token: tokens.access_token,
 });
