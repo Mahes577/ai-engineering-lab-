@@ -39,7 +39,7 @@ Enable branch protection or a repository ruleset for `main` in GitHub repository
 
 1. Require a pull request before merging; disallow force pushes and branch deletion.
 2. Require the latest push to be approved and dismiss stale approvals after new commits.
-3. Require these CI checks: `compose`, `backend`, and `frontend`.
+3. Require these CI checks: `compose`, `backend`, `frontend`, and `e2e`.
 4. Require branches to be up to date before merging.
 5. Restrict direct pushes to maintainers.
 
