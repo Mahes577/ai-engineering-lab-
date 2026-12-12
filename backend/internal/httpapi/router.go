@@ -29,6 +29,7 @@ func NewRouter(cfg config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engin
 	api.Use(requestBodyLimit())
 	api.POST("/auth/register", newIPRateLimiter(5, time.Minute).middleware(), registerHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
 	api.POST("/auth/verify-email", newIPRateLimiter(10, time.Minute).middleware(), verifyEmailHandler(a))
+	api.POST("/auth/resend-verification", newIPRateLimiter(3, time.Minute).middleware(), resendVerificationHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
 	api.POST("/auth/login", newIPRateLimiter(5, time.Minute).middleware(), loginHandler(a))
 	api.POST("/auth/refresh", newIPRateLimiter(30, time.Minute).middleware(), refreshHandler(a))
 	p := api.Group("")
