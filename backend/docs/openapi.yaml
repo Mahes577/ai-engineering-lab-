@@ -1,0 +1,23 @@
+openapi: 3.0.3
+info:
+  title: AI Engineering Lab API
+  version: 0.1.0
+  description: Initial API contract; authentication and domain endpoints are not implemented.
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      responses:
+        "200":
+          description: API process is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
