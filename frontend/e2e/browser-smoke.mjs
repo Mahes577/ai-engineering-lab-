@@ -6,6 +6,7 @@ const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const ownerEmail = `browser-owner-${suffix}@example.test`;
 const inviteeEmail = `browser-member-${suffix}@example.test`;
 const pendingEmail = `browser-pending-${suffix}@example.test`;
+const managedPendingEmail = `browser-managed-pending-${suffix}@example.test`;
 const password = "correct-horse-battery-123";
 const organizationName = "Browser Test Workspace";
 
@@ -104,24 +105,24 @@ try {
   await page.getByText(`${inviteeEmail} was removed.`).waitFor();
 
   // Create and revoke another pending invitation from the invitation table.
-  await page.getByLabel("Email address").fill(pendingEmail);
+  await page.getByLabel("Email address").fill(managedPendingEmail);
   await page.getByRole("button", { name: "Create invitation" }).click();
-  await page.getByLabel("Search invitations").fill(pendingEmail);
+  await page.getByLabel("Search invitations").fill(managedPendingEmail);
   await page.getByLabel("Invitation status").selectOption("pending");
-  const pendingRow = page.locator("tr").filter({ hasText: pendingEmail });
+  const pendingRow = page.locator("tr").filter({ hasText: managedPendingEmail });
   await pendingRow.getByText("pending", { exact: true }).waitFor();
   await pendingRow.getByRole("button", { name: "Reissue link" }).click();
   await page.getByText("A replacement invitation was created and the previous link was revoked. Copy the new link below.").waitFor();
   const replacementLink = await page.getByLabel("Invitation link").inputValue();
   if (!replacementLink.includes("token=")) throw new Error("Missing replacement invitation token");
   await page.getByLabel("Invitation status").selectOption("all");
-  await page.locator("tr").filter({ hasText: pendingEmail }).filter({ hasText: "revoked" }).getByText("revoked", { exact: true }).waitFor();
-  const replacementRow = page.locator("tr").filter({ hasText: pendingEmail }).filter({ hasText: "pending" });
+  await page.locator("tr").filter({ hasText: managedPendingEmail }).filter({ hasText: "revoked" }).getByText("revoked", { exact: true }).waitFor();
+  const replacementRow = page.locator("tr").filter({ hasText: managedPendingEmail }).filter({ hasText: "pending" });
   await replacementRow.getByText("pending", { exact: true }).waitFor();
   page.once("dialog", dialog => dialog.accept());
   await replacementRow.getByRole("button", { name: "Revoke" }).click();
   await page.getByLabel("Invitation status").selectOption("all");
-  await page.locator("tr").filter({ hasText: pendingEmail }).getByText("revoked", { exact: true }).waitFor();
+  await page.locator("tr").filter({ hasText: managedPendingEmail }).getByText("revoked", { exact: true }).waitFor();
 
   // Expired access tokens must still be refreshable and logout must revoke the session.
   await page.evaluate(() => sessionStorage.setItem("ail_access_token", "expired-access-token"));
