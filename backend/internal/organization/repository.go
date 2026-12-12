@@ -15,6 +15,7 @@ var ErrNotFound = errors.New("record not found")
 var ErrLastManager = errors.New("organization must retain at least one manager")
 var ErrInvalidInvitation = errors.New("invitation is invalid or expired")
 var ErrForbidden = errors.New("insufficient organization permission")
+var ErrInvitationFinalized = errors.New("invitation has already been accepted")
 
 type Repository struct { db *pgxpool.Pool }
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db:db} }
