@@ -49,6 +49,9 @@ jobs:
       - name: Verify concurrent manager-removal regression independently
         run: go test -race ./internal/integration -run 'TestConcurrentManagerRemovalRetainsExactlyOneActiveManager' -count=1 -v
         working-directory: backend
+      - name: Verify Phase 2 security regressions individually
+        run: go test -race ./internal/integration -run 'TestIdentityRegistrationLoginJWTAndRefreshRotation|TestOrganizationPermissionBoundariesAndCrossOrganizationIsolation|TestInvitationRevocationPermissionsAcceptanceAndExpiration' -count=1 -v
+        working-directory: backend
       - name: Run complete Go race-enabled test suite
         run: go test -race ./...
         working-directory: backend
