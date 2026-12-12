@@ -72,6 +72,11 @@ try {
   await page.waitForURL("**/login");
   await signIn(ownerEmail);
   await page.goto(`http://127.0.0.1:3000/dashboard/organizations/${invitationURL.searchParams.get("organization")}`);
+  await page.getByLabel("Search members").fill(inviteeEmail);
+  await page.getByText(`Showing 1 of 2 members`).waitFor();
+  await page.getByLabel("Search members").fill("no-such-member@example.test");
+  await page.getByText("No members match your search or status filter.").waitFor();
+  await page.getByLabel("Search members").fill("");
   const memberRow = page.locator("div.py-5").filter({ hasText: inviteeEmail });
   await memberRow.getByRole("button", { name: "Permissions" }).click();
   await memberRow.getByRole("checkbox", { name: "View reports" }).check();
@@ -84,10 +89,13 @@ try {
   // Create and revoke another pending invitation from the invitation table.
   await page.getByLabel("Email address").fill(pendingEmail);
   await page.getByRole("button", { name: "Create invitation" }).click();
+  await page.getByLabel("Search invitations").fill(pendingEmail);
+  await page.getByLabel("Invitation status").selectOption("pending");
   const pendingRow = page.locator("tr").filter({ hasText: pendingEmail });
   await pendingRow.getByText("pending").waitFor();
   page.once("dialog", dialog => dialog.accept());
   await pendingRow.getByRole("button", { name: "Revoke" }).click();
+  await page.getByLabel("Invitation status").selectOption("all");
   await page.locator("tr").filter({ hasText: pendingEmail }).getByText("revoked").waitFor();
 
   // Expired access tokens must still be refreshable and logout must revoke the session.
