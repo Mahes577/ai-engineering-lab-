@@ -37,3 +37,11 @@ From `backend/`: `go run ./cmd/migrate up|down|status`; `go test ./...`; `go vet
 For database integration tests, set `TEST_DATABASE_URL` to a dedicated migrated disposable PostgreSQL database and run `go test ./internal/integration -v`.
 
 Invitation creation returns a one-time token for trusted manual delivery; no email delivery is configured. Passwords use bcrypt; refresh tokens are persisted and rotated; invitation tokens are random, SHA-256 hashed and expire after seven days. No fake authentication, AI service or code execution is included.
+
+## JWT signing-key rotation
+
+Configure `JWT_ACTIVE_KID` and `JWT_SIGNING_KEYS_JSON`. The JSON object maps key IDs to hex-encoded random key material of at least 32 bytes. New tokens are signed only with the active key; tokens carrying a configured previous `kid` remain verifiable. To rotate, add the new key while retaining the old key, switch the active ID, then remove the old key only after all tokens signed with it have expired (including refresh-token lifetime and any clock-skew allowance). Store values in a secret manager or deployment environment; never commit real keys.
+
+## Organization invitation revocation
+
+Organization managers with `members.manage` can revoke a pending invitation using `DELETE /api/v1/organizations/:orgID/invitations/:invitationID`. Repeated revocation is idempotent; accepted invitations cannot be revoked. Invitation acceptance and revocation serialize on the organization row.

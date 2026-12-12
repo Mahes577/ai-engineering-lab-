@@ -48,3 +48,7 @@ func (s *Service) AcceptInvitation(ctx context.Context,u uuid.UUID,email,token s
  if len(token)<32 || len(token)>128 { return ErrInvalidInvitation }
  return s.repo.AcceptInvitation(ctx,u,strings.ToLower(strings.TrimSpace(email)),TokenHash(token))
 }
+
+func (s *Service) RevokeInvitation(ctx context.Context,actor,org,invitation uuid.UUID)error {
+ return s.repo.RevokeInvitation(ctx,actor,org,invitation)
+}

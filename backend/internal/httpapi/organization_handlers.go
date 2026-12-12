@@ -15,3 +15,15 @@ func removeMemberHandler(s *organization.Service)gin.HandlerFunc{return func(c *
 func createInvitationHandler(s *organization.Service)gin.HandlerFunc{return func(c *gin.Context){o,ok:=parseID(c,"orgID");if !ok{return};var q invitationRequest;if c.ShouldBindJSON(&q)!=nil{badRequest(c);return};i,token,e:=s.Invite(c.Request.Context(),o,currentUser(c),q.Email,q.Permissions);if e!=nil{if errors.Is(e,organization.ErrValidation){badRequest(c);return};if errors.Is(e,organization.ErrForbidden){fail(c,403,"forbidden","You cannot grant permissions beyond your organization authority.");return};fail(c,500,"internal_error","Unable to create invitation.");return};respond(c,201,gin.H{"invitation":i,"invitation_token":token,"delivery":"manual"})}}
 func acceptInvitationHandler(s *organization.Service,a *auth.Service)gin.HandlerFunc{return func(c *gin.Context){var q acceptInvitationRequest;if c.ShouldBindJSON(&q)!=nil{badRequest(c);return};u,e:=a.Me(c.Request.Context(),currentUser(c));if e!=nil{fail(c,500,"internal_error","Unable to load current user.");return};if e=s.AcceptInvitation(c.Request.Context(),u.ID,u.Email,q.Token);e!=nil{fail(c,400,"invalid_invitation","Invitation is invalid, expired, revoked, or addressed to another account.");return};respond(c,200,gin.H{"accepted":true})}}
 func parsePathUUID(c *gin.Context,key string)(uuid.UUID,bool){id,e:=uuid.Parse(c.Param(key));if e!=nil{fail(c,400,"invalid_id","The supplied identifier is invalid.");return uuid.Nil,false};return id,true}
+
+func revokeInvitationHandler(s *organization.Service)gin.HandlerFunc{return func(c *gin.Context){
+ org,ok:=parseID(c,"orgID");if !ok{return};invitation,ok:=parsePathUUID(c,"invitationID");if !ok{return}
+ err:=s.RevokeInvitation(c.Request.Context(),currentUser(c),org,invitation)
+ switch {
+ case err==nil:respond(c,200,gin.H{"revoked":true})
+ case errors.Is(err,organization.ErrForbidden):fail(c,403,"forbidden","You cannot revoke invitations in this organization.")
+ case errors.Is(err,organization.ErrNotFound):fail(c,404,"not_found","Invitation was not found.")
+ case errors.Is(err,organization.ErrInvitationFinalized):fail(c,409,"invitation_finalized","An accepted invitation cannot be revoked.")
+ default:fail(c,500,"internal_error","Unable to revoke invitation.")
+ }
+}}

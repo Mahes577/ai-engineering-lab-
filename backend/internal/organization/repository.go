@@ -111,19 +111,37 @@ func (r *Repository) CreateInvitation(ctx context.Context,org,inviter uuid.UUID,
 }
 func (r *Repository) AcceptInvitation(ctx context.Context,user uuid.UUID,email string,hash []byte)error {
  tx,e:=r.db.Begin(ctx);if e!=nil{return e};defer tx.Rollback(ctx)
- var iid,org uuid.UUID;var invited string
- e=tx.QueryRow(ctx,`SELECT id,organization_id,email FROM organization_invitations WHERE token_hash=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW() FOR UPDATE`,hash).Scan(&iid,&org,&invited)
- if errors.Is(e,pgx.ErrNoRows){return ErrInvalidInvitation};if e!=nil{return e};if invited!=email{return ErrInvalidInvitation}
- // Serialize invitation acceptance and permission changes against the organization row.
+ // Lock order is organization then invitation for both acceptance and revocation.
+ var org uuid.UUID
+ e=tx.QueryRow(ctx,`SELECT organization_id FROM organization_invitations WHERE token_hash=$1`,hash).Scan(&org)
+ if errors.Is(e,pgx.ErrNoRows){return ErrInvalidInvitation};if e!=nil{return e}
  if e=lockOrganization(ctx,tx,org);e!=nil{return e}
+ var iid uuid.UUID;var invited string
+ e=tx.QueryRow(ctx,`SELECT id,email FROM organization_invitations WHERE token_hash=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW() FOR UPDATE`,hash).Scan(&iid,&invited)
+ if errors.Is(e,pgx.ErrNoRows){return ErrInvalidInvitation};if e!=nil{return e};if invited!=email{return ErrInvalidInvitation}
  mid:=uuid.New()
  e=tx.QueryRow(ctx,`INSERT INTO organization_memberships(id,organization_id,user_id,status) VALUES($1,$2,$3,'active') RETURNING id`,mid,org,user).Scan(&mid)
  if e!=nil{return e}
  rows,e:=tx.Query(ctx,`SELECT permission FROM organization_invitation_permissions WHERE invitation_id=$1`,iid);if e!=nil{return e}
- var ps []string;for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};ps=append(ps,p)}
+ var ps []string
+ for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};ps=append(ps,p)}
  if e=rows.Err();e!=nil{rows.Close();return e};rows.Close()
  for _,p:=range ps{if _,e=tx.Exec(ctx,`INSERT INTO organization_membership_permissions(membership_id,permission) VALUES($1,$2) ON CONFLICT DO NOTHING`,mid,p);e!=nil{return e}}
  if _,e=tx.Exec(ctx,`UPDATE organization_invitations SET accepted_at=NOW() WHERE id=$1`,iid);e!=nil{return e}
  return tx.Commit(ctx)
 }
+
+func (r *Repository) RevokeInvitation(ctx context.Context,actor,org,invitation uuid.UUID)error {
+ tx,e:=r.db.Begin(ctx);if e!=nil{return e};defer tx.Rollback(ctx)
+ if e=lockOrganization(ctx,tx,org);e!=nil{return e}
+ allowed,e:=actorHasPermission(ctx,tx,actor,org,PermissionMembersManage);if e!=nil{return e};if !allowed{return ErrForbidden}
+ var accepted,revoked *time.Time
+ e=tx.QueryRow(ctx,`SELECT accepted_at,revoked_at FROM organization_invitations WHERE id=$1 AND organization_id=$2 FOR UPDATE`,invitation,org).Scan(&accepted,&revoked)
+ if errors.Is(e,pgx.ErrNoRows){return ErrNotFound};if e!=nil{return e}
+ if accepted!=nil{return ErrInvitationFinalized}
+ if revoked!=nil{return tx.Commit(ctx)}
+ if _,e=tx.Exec(ctx,`UPDATE organization_invitations SET revoked_at=NOW() WHERE id=$1 AND organization_id=$2 AND revoked_at IS NULL AND accepted_at IS NULL`,invitation,org);e!=nil{return e}
+ return tx.Commit(ctx)
+}
+
 func TokenHash(t string)[]byte{s:=sha256.Sum256([]byte(t));return s[:]}

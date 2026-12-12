@@ -26,7 +26,8 @@ jobs:
     env:
       DATABASE_URL: postgres://ail:ci_test_password@localhost:5432/ai_engineering_lab_test?sslmode=disable
       TEST_DATABASE_URL: postgres://ail:ci_test_password@localhost:5432/ai_engineering_lab_test?sslmode=disable
-      JWT_SECRET: ci-only-test-secret-that-is-at-least-32-bytes
+      JWT_ACTIVE_KID: ci-2026-01
+      JWT_SIGNING_KEYS_JSON: '{"ci-2026-01":"3031323334353637383961626364656630313233343536373839616263646566"}'
       APP_ENV: test
     steps:
       - uses: actions/checkout@v4

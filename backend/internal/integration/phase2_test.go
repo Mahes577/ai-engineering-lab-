@@ -70,3 +70,23 @@ func TestConcurrentManagerDemotionRetainsManager(t *testing.T) {
  secondIsManager,err:=o.HasPermission(ctx,second.ID,org.ID,organization.PermissionOrganizationManage);if err!=nil{t.Fatal(err)}
  if firstIsManager==secondIsManager {t.Fatalf("exactly one manager must remain; owner=%v second=%v",firstIsManager,secondIsManager)}
 }
+
+func TestInvitationRevocationPermissionsAcceptanceAndExpiration(t *testing.T) {
+ a,o,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ owner,_:=newIdentity(t,a);inviter,_:=newIdentity(t,a);invitee,_:=newIdentity(t,a);outsider,_:=newIdentity(t,a)
+ org,err:=o.Create(ctx,owner.ID,"Invitation Lifecycle","invitation-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ _,grant,err:=o.Invite(ctx,org.ID,owner.ID,inviter.Email,[]string{organization.PermissionMembersInvite});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,inviter.ID,inviter.Email,grant);err!=nil{t.Fatal(err)}
+ if _,_,err=o.Invite(ctx,org.ID,inviter.ID,uuid.NewString()+"@example.test",[]string{organization.PermissionOrganizationManage});err!=organization.ErrForbidden{t.Fatalf("non-manager privileged invite: %v",err)}
+ pending,token,err:=o.Invite(ctx,org.ID,owner.ID,invitee.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
+ if err=o.RevokeInvitation(ctx,outsider.ID,org.ID,pending.ID);err!=organization.ErrForbidden{t.Fatalf("unauthorized revoke: %v",err)}
+ if err=o.RevokeInvitation(ctx,owner.ID,org.ID,pending.ID);err!=nil{t.Fatal(err)}
+ if err=o.RevokeInvitation(ctx,owner.ID,org.ID,pending.ID);err!=nil{t.Fatalf("idempotent revoke: %v",err)}
+ if err=o.AcceptInvitation(ctx,invitee.ID,invitee.Email,token);err!=organization.ErrInvalidInvitation{t.Fatalf("revoked invitation accepted: %v",err)}
+ expired,expiredToken,err:=o.Invite(ctx,org.ID,owner.ID,uuid.NewString()+"@example.test",[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
+ if _,err=db.Exec(ctx,`UPDATE organization_invitations SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1`,expired.ID);err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,uuid.New(),expired.Email,expiredToken);err!=organization.ErrInvalidInvitation{t.Fatalf("expired invitation accepted: %v",err)}
+ accepted,acceptedToken,err:=o.Invite(ctx,org.ID,owner.ID,outsider.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,outsider.ID,outsider.Email,acceptedToken);err!=nil{t.Fatal(err)}
+ if err=o.RevokeInvitation(ctx,owner.ID,org.ID,accepted.ID);err!=organization.ErrInvitationFinalized{t.Fatalf("accepted invitation revocation: %v",err)}
+}
