@@ -32,9 +32,12 @@ func NewRouter(cfg config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engin
 	api.POST("/auth/resend-verification", newIPRateLimiter(3, time.Minute).middleware(), resendVerificationHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
 	api.POST("/auth/login", newIPRateLimiter(5, time.Minute).middleware(), loginHandler(a))
 	api.POST("/auth/refresh", newIPRateLimiter(30, time.Minute).middleware(), refreshHandler(a))
+	// Possession of the refresh token is sufficient to revoke that session.
+	// Do not require an unexpired access token: otherwise logout fails precisely
+	// when the access token expires and leaves the refresh session active.
+	api.POST("/auth/logout", logoutHandler(a))
 	p := api.Group("")
 	p.Use(authMiddleware(a))
-	p.POST("/auth/logout", logoutHandler(a))
 	p.GET("/users/me", meHandler(a))
 	p.PATCH("/users/me", updateProfileHandler(a))
 	p.POST("/organizations", createOrganizationHandler(o))
