@@ -90,6 +90,78 @@ assert(created.status === 201, `organization creation failed: ${JSON.stringify(c
 const organizations = await call("/api/backend/v1/organizations", { token: tokens.access_token });
 assert(organizations.status === 200 && organizations.payload.data.some(item => item.id === created.payload.data.id), "created organization was not listed");
 
+// Exercise invitation acceptance, permission boundaries, and invitation revocation end to end.
+async function createVerifiedIdentity(label) {
+  const identityEmail = `phase2-${label}-${suffix}@example.test`;
+  const registration = await call("/api/backend/v1/auth/register", {
+    method: "POST",
+    body: { email: identityEmail, display_name: label, password },
+  });
+  assert(registration.status === 201, `secondary registration failed: ${JSON.stringify(registration.payload)}`);
+  const token = verificationToken(registration.payload.data.verification_url);
+  const verification = await call("/api/backend/v1/auth/verify-email", {
+    method: "POST",
+    body: { token },
+  });
+  assert(verification.status === 200, "secondary account verification failed");
+  const login = await call("/api/backend/v1/auth/login", {
+    method: "POST",
+    body: { email: identityEmail, password },
+  });
+  assert(login.status === 200, "secondary account login failed");
+  return { email: identityEmail, tokens: login.payload.data.tokens };
+}
+
+const member = await createVerifiedIdentity("Phase Two Member");
+const invitation = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
+  method: "POST",
+  token: tokens.access_token,
+  body: { email: member.email, permissions: ["members.view"] },
+});
+assert(invitation.status === 201, `invitation creation failed: ${JSON.stringify(invitation.payload)}`);
+
+const accepted = await call("/api/backend/v1/organizations/invitations/accept", {
+  method: "POST",
+  token: member.tokens.access_token,
+  body: { token: invitation.payload.data.invitation_token },
+});
+assert(accepted.status === 200 && accepted.payload.data.accepted === true, "invitation acceptance failed");
+
+const memberList = await call(`/api/backend/v1/organizations/${created.payload.data.id}/members`, {
+  token: tokens.access_token,
+});
+assert(memberList.status === 200, "owner could not list organization members");
+const memberRecord = memberList.payload.data.find(item => item.email === member.email);
+assert(memberRecord, "accepted member was not listed");
+
+const deniedInvite = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
+  method: "POST",
+  token: member.tokens.access_token,
+  body: { email: `unauthorized-${suffix}@example.test`, permissions: ["members.view"] },
+});
+assert(deniedInvite.status === 403, "member without members.invite permission could create an invitation");
+
+const pendingInvitee = await createVerifiedIdentity("Revocation Target");
+const pendingInvitation = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
+  method: "POST",
+  token: tokens.access_token,
+  body: { email: pendingInvitee.email, permissions: ["members.view"] },
+});
+assert(pendingInvitation.status === 201, "pending invitation creation failed");
+
+const revoked = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations/${pendingInvitation.payload.data.invitation.id}`, {
+  method: "DELETE",
+  token: tokens.access_token,
+});
+assert(revoked.status === 200 && revoked.payload.data.revoked === true, "invitation revocation failed");
+
+const revokedAcceptance = await call("/api/backend/v1/organizations/invitations/accept", {
+  method: "POST",
+  token: pendingInvitee.tokens.access_token,
+  body: { token: pendingInvitation.payload.data.invitation_token },
+});
+assert(revokedAcceptance.status === 400, "revoked invitation was accepted");
+
 const refreshed = await call("/api/backend/v1/auth/refresh", {
   method: "POST",
   body: { refresh_token: tokens.refresh_token },
@@ -122,4 +194,4 @@ const unknownResend = await call("/api/backend/v1/auth/resend-verification", {
 });
 assert(unknownResend.status === 202 && !unknownResend.payload.data.verification_url, "resend endpoint disclosed an unknown account");
 
-console.log("Phase 2 API/frontend proxy smoke test passed: registration, verification, resend, login, profile, organization create/list, refresh rotation, replay rejection, and logout.");
+console.log("Phase 2 API/frontend proxy smoke test passed: registration, verification, resend, login, profile, organization create/list, invitation acceptance/revocation, permission denial, refresh rotation/replay rejection, and logout.");
