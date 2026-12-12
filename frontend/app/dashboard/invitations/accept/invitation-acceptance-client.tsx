@@ -2,18 +2,24 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, LoaderCircle, MailCheck } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
 export default function InvitationAcceptanceClient() {
   const params = useSearchParams();
   const router = useRouter();
-  const token = params.get("token") ?? "";
   const organization = params.get("organization") ?? "";
+  const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [accepted, setAccepted] = useState(false);
+
+  useEffect(() => {
+    // Read the one-time token from the URL fragment so it is not sent to the
+    // web server, reverse-proxy access logs, or Referer headers.
+    setToken(new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "");
+  }, []);
 
   async function accept() {
     setBusy(true); setError("");
