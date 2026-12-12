@@ -84,6 +84,12 @@ func TestIdentityRegistrationLoginJWTAndRefreshRotation(t *testing.T) {
  _,logoutPair,err:=a.Login(ctx,u.Email,"correct-horse-battery-123");if err!=nil { t.Fatal(err) }
  if err=a.Logout(ctx,logoutPair.RefreshToken);err!=nil { t.Fatal(err) }
  if _,err=a.Refresh(ctx,logoutPair.RefreshToken);err==nil { t.Fatal("logged-out refresh token reused") }
+
+ // Logging out with a previously rotated token must revoke the active descendant.
+ _,staleLogoutPair,err:=a.Login(ctx,u.Email,"correct-horse-battery-123");if err!=nil{t.Fatal(err)}
+ child,err:=a.Refresh(ctx,staleLogoutPair.RefreshToken);if err!=nil{t.Fatal(err)}
+ if err=a.Logout(ctx,staleLogoutPair.RefreshToken);err!=nil{t.Fatal(err)}
+ if _,err=a.Refresh(ctx,child.RefreshToken);err==nil{t.Fatal("logout with a stale refresh token left its descendant active")}
 }
 func TestOrganizationPermissionBoundariesAndCrossOrganizationIsolation(t *testing.T) {
  a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
