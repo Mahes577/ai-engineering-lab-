@@ -20,12 +20,19 @@ async function registerAndVerify(email, displayName) {
   await page.getByRole("button", { name: "Verify email address" }).click();
   await page.getByText("Your email address is verified. You can now sign in.").waitFor();
   await page.getByRole("link", { name: "Continue to sign in" }).click();
+  await page.waitForURL("**/login");
 }
 
 async function signIn(email) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
+  const loginResponsePromise = page.waitForResponse(response => response.url().includes("/api/backend/v1/auth/login"));
   await page.getByRole("button", { name: "Sign in" }).click();
+  const loginResponse = await loginResponsePromise;
+  if (!loginResponse.ok()) {
+    const payload = await loginResponse.json().catch(() => ({}));
+    throw new Error(`Browser sign-in failed for ${email}: HTTP ${loginResponse.status()} ${JSON.stringify(payload)}`);
+  }
   await page.getByRole("heading", { name: "Make room for better engineering." }).waitFor();
 }
 
