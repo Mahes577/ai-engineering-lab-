@@ -18,6 +18,7 @@ type loginRequest struct { Email string `json:"email" binding:"required,email,ma
 type refreshRequest struct { RefreshToken string `json:"refresh_token" binding:"required"` }
 type profileRequest struct { DisplayName string `json:"display_name" binding:"required,min=2,max=100"` }
 type verifyEmailRequest struct { Token string `json:"token" binding:"required,min=32,max=128"` }
+type resendVerificationRequest struct { Email string `json:"email" binding:"required,email,max=254"` }
 
 func registerHandler(s *auth.Service, sender auth.VerificationEmailSender, appBaseURL string, production bool) gin.HandlerFunc {
     return func(c *gin.Context) {
@@ -41,6 +42,32 @@ func registerHandler(s *auth.Service, sender auth.VerificationEmailSender, appBa
             response["verification_url"] = strings.TrimRight(appBaseURL, "/") + "/verify-email?token=" + url.QueryEscape(token)
         }
         respond(c, 201, response)
+    }
+}
+
+
+func resendVerificationHandler(s *auth.Service, sender auth.VerificationEmailSender, appBaseURL string, production bool) gin.HandlerFunc {
+    return func(c *gin.Context) {
+        var request resendVerificationRequest
+        if c.ShouldBindJSON(&request) != nil { badRequest(c); return }
+        user, token, found, err := s.ResendVerification(c.Request.Context(), request.Email)
+        if err != nil {
+            if errors.Is(err, auth.ErrValidation) { badRequest(c); return }
+            fail(c, 500, "internal_error", "Unable to process verification request."); return
+        }
+        response := gin.H{"message": "If this account needs verification, a new link has been sent."}
+        if found {
+            if sender != nil {
+                if err = sender.SendVerification(c.Request.Context(), user.Email, user.DisplayName, token); err != nil {
+                    fail(c, 503, "verification_delivery_failed", "Unable to deliver the verification email. Please try again later."); return
+                }
+            } else if production {
+                fail(c, 503, "verification_delivery_unavailable", "Email verification is temporarily unavailable."); return
+            } else {
+                response["verification_url"] = strings.TrimRight(appBaseURL, "/") + "/verify-email?token=" + url.QueryEscape(token)
+            }
+        }
+        respond(c, 202, response)
     }
 }
 
