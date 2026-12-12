@@ -56,7 +56,7 @@ export default function AuthForm({ mode }: Props) {
         return;
       }
       const tokens = result?.tokens;
-      if (!tokens?.access_token || !tokens.refresh_token) {
+      if (!result || !tokens?.access_token || !tokens.refresh_token) {
         setError("The API response did not contain a valid session.");
         return;
       }
