@@ -68,13 +68,24 @@ func actorHasPermission(ctx context.Context,tx pgx.Tx,actor,org uuid.UUID,p stri
 func isManager(ctx context.Context,tx pgx.Tx,user,org uuid.UUID)(bool,error) {
  return actorHasPermission(ctx,tx,user,org,PermissionOrganizationManage)
 }
-func hasAdminGrant(ps []string)bool { for _,p:=range ps { if p==PermissionOrganizationManage || p==PermissionMembersManage { return true } };return false }
+func actorHasPermissions(ctx context.Context,tx pgx.Tx,actor,org uuid.UUID,permissions []string)(bool,error) {
+ for _,permission:=range permissions {
+  allowed,err:=actorHasPermission(ctx,tx,actor,org,permission)
+  if err!=nil{return false,err}
+  if !allowed{return false,nil}
+ }
+ return true,nil
+}
 
 func (r *Repository) SetPermissions(ctx context.Context,actor,org,user uuid.UUID,ps []string)error {
  tx,e:=r.db.Begin(ctx);if e!=nil{return e};defer tx.Rollback(ctx)
  if e=lockOrganization(ctx,tx,org);e!=nil{return e}
  allowed,e:=actorHasPermission(ctx,tx,actor,org,PermissionMembersManage);if e!=nil{return e};if !allowed{return ErrForbidden}
- manager,e:=isManager(ctx,tx,actor,org);if e!=nil{return e};if !manager && hasAdminGrant(ps){return ErrForbidden}
+ manager,e:=isManager(ctx,tx,actor,org);if e!=nil{return e}
+ if !manager {
+  canDelegate,err:=actorHasPermissions(ctx,tx,actor,org,ps);if err!=nil{return err}
+  if !canDelegate{return ErrForbidden}
+ }
  var mid uuid.UUID;var targetIsManager bool
  e=tx.QueryRow(ctx,`SELECT m.id,EXISTS(SELECT 1 FROM organization_membership_permissions p WHERE p.membership_id=m.id AND p.permission=$3) FROM organization_memberships m WHERE m.organization_id=$1 AND m.user_id=$2 AND m.status='active' FOR UPDATE`,org,user,PermissionOrganizationManage).Scan(&mid,&targetIsManager)
  if errors.Is(e,pgx.ErrNoRows){return ErrNotFound};if e!=nil{return e}
@@ -103,7 +114,11 @@ func (r *Repository) CreateInvitation(ctx context.Context,org,inviter uuid.UUID,
  tx,e:=r.db.Begin(ctx);if e!=nil{return Invitation{},e};defer tx.Rollback(ctx)
  if e=lockOrganization(ctx,tx,org);e!=nil{return Invitation{},e}
  allowed,e:=actorHasPermission(ctx,tx,inviter,org,PermissionMembersInvite);if e!=nil{return Invitation{},e};if !allowed{return Invitation{},ErrForbidden}
- manager,e:=isManager(ctx,tx,inviter,org);if e!=nil{return Invitation{},e};if !manager&&hasAdminGrant(ps){return Invitation{},ErrForbidden}
+ manager,e:=isManager(ctx,tx,inviter,org);if e!=nil{return Invitation{},e}
+ if !manager {
+  canDelegate,err:=actorHasPermissions(ctx,tx,inviter,org,ps);if err!=nil{return Invitation{},err}
+  if !canDelegate{return Invitation{},ErrForbidden}
+ }
  var i Invitation
  e=tx.QueryRow(ctx,`INSERT INTO organization_invitations(id,organization_id,email,token_hash,invited_by,expires_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,organization_id,email,expires_at`,uuid.New(),org,email,hash,inviter,expiry).Scan(&i.ID,&i.OrganizationID,&i.Email,&i.ExpiresAt)
  if e!=nil{return Invitation{},e}
