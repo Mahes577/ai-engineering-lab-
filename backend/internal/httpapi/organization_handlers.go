@@ -38,3 +38,13 @@ func listInvitationsHandler(s *organization.Service)gin.HandlerFunc{return func(
  default:fail(c,500,"internal_error","Unable to list invitations.")
  }
 }}
+
+func currentMemberHandler(s *organization.Service)gin.HandlerFunc{return func(c *gin.Context){
+ org,ok:=parseID(c,"orgID");if !ok{return}
+ member,err:=s.CurrentMemberAuthorized(c.Request.Context(),currentUser(c),org)
+ switch {
+ case err==nil:respond(c,200,member)
+ case errors.Is(err,organization.ErrNotFound):fail(c,404,"not_found","Active organization membership was not found.")
+ default:fail(c,500,"internal_error","Unable to load your organization membership.")
+ }
+}}
