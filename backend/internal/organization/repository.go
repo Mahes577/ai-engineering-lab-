@@ -16,6 +16,7 @@ var ErrLastManager = errors.New("organization must retain at least one manager")
 var ErrInvalidInvitation = errors.New("invitation is invalid or expired")
 var ErrForbidden = errors.New("insufficient organization permission")
 var ErrInvitationFinalized = errors.New("invitation has already been accepted")
+var ErrAlreadyMember = errors.New("user is already an active organization member")
 
 type Repository struct { db *pgxpool.Pool }
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db:db} }
@@ -61,6 +62,28 @@ func (r *Repository) UpdateAuthorized(ctx context.Context,actor,org uuid.UUID,na
 func (r *Repository) HasPermission(ctx context.Context,user,org uuid.UUID,p string)(bool,error) {
  var ok bool;e:=r.db.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM organization_memberships m JOIN organization_membership_permissions p ON p.membership_id=m.id WHERE m.user_id=$1 AND m.organization_id=$2 AND m.status='active' AND p.permission=$3)`,user,org,p).Scan(&ok);return ok,e
 }
+
+func (r *Repository) GetAuthorized(ctx context.Context,actor,org uuid.UUID)(Organization,error) {
+ tx,e:=r.db.Begin(ctx);if e!=nil{return Organization{},e};defer tx.Rollback(ctx)
+ if e=lockOrganization(ctx,tx,org);e!=nil{return Organization{},e}
+ allowed,e:=actorHasPermission(ctx,tx,actor,org,PermissionOrganizationView);if e!=nil{return Organization{},e};if !allowed{return Organization{},ErrForbidden}
+ var o Organization
+ e=tx.QueryRow(ctx,"SELECT id,name,slug,created_by,created_at,updated_at FROM organizations WHERE id=$1",org).Scan(&o.ID,&o.Name,&o.Slug,&o.CreatedBy,&o.CreatedAt,&o.UpdatedAt)
+ if errors.Is(e,pgx.ErrNoRows){return Organization{},ErrNotFound};if e!=nil{return Organization{},e}
+ if e=tx.Commit(ctx);e!=nil{return Organization{},e};return o,nil
+}
+func (r *Repository) MembersAuthorized(ctx context.Context,actor,org uuid.UUID)([]Member,error) {
+ tx,e:=r.db.Begin(ctx);if e!=nil{return nil,e};defer tx.Rollback(ctx)
+ if e=lockOrganization(ctx,tx,org);e!=nil{return nil,e}
+ allowed,e:=actorHasPermission(ctx,tx,actor,org,PermissionMembersView);if e!=nil{return nil,e};if !allowed{return nil,ErrForbidden}
+ rows,e:=tx.Query(ctx,"SELECT u.id,u.email,u.display_name,m.status,COALESCE(array_agg(p.permission) FILTER(WHERE p.permission IS NOT NULL),'{}'),m.created_at FROM organization_memberships m JOIN users u ON u.id=m.user_id LEFT JOIN organization_membership_permissions p ON p.membership_id=m.id WHERE m.organization_id=$1 GROUP BY u.id,m.id ORDER BY u.email",org)
+ if e!=nil{return nil,e}
+ out:=[]Member{}
+ for rows.Next(){var m Member;if e=rows.Scan(&m.UserID,&m.Email,&m.DisplayName,&m.Status,&m.Permissions,&m.JoinedAt);e!=nil{rows.Close();return nil,e};out=append(out,m)}
+ if e=rows.Err();e!=nil{rows.Close();return nil,e};rows.Close()
+ if e=tx.Commit(ctx);e!=nil{return nil,e};return out,nil
+}
+
 func (r *Repository) Members(ctx context.Context,org uuid.UUID)([]Member,error) {
  rows,e:=r.db.Query(ctx,`SELECT u.id,u.email,u.display_name,m.status,COALESCE(array_agg(p.permission) FILTER(WHERE p.permission IS NOT NULL),'{}'),m.created_at FROM organization_memberships m JOIN users u ON u.id=m.user_id LEFT JOIN organization_membership_permissions p ON p.membership_id=m.id WHERE m.organization_id=$1 GROUP BY u.id,m.id ORDER BY u.email`,org)
  if e!=nil{return nil,e};defer rows.Close();out:=[]Member{}
@@ -148,6 +171,9 @@ func (r *Repository) AcceptInvitation(ctx context.Context,user uuid.UUID,email s
  var iid uuid.UUID;var invited string
  e=tx.QueryRow(ctx,`SELECT id,email FROM organization_invitations WHERE token_hash=$1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW() FOR UPDATE`,hash).Scan(&iid,&invited)
  if errors.Is(e,pgx.ErrNoRows){return ErrInvalidInvitation};if e!=nil{return e};if invited!=email{return ErrInvalidInvitation}
+ var alreadyMember bool
+ e=tx.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM organization_memberships WHERE organization_id=$1 AND user_id=$2 AND status='active')`,org,user).Scan(&alreadyMember)
+ if e!=nil{return e};if alreadyMember{return ErrAlreadyMember}
  mid:=uuid.New()
  e=tx.QueryRow(ctx,`INSERT INTO organization_memberships(id,organization_id,user_id,status) VALUES($1,$2,$3,'active') RETURNING id`,mid,org,user).Scan(&mid)
  if e!=nil{return e}

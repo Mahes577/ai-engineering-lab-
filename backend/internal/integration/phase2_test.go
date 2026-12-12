@@ -157,3 +157,18 @@ func TestLoginAndRefreshPreserveDatabaseErrors(t *testing.T) {
  if _,_,err:=a.Login(context.Background(),user.Email,"wrong-password");err==nil||err==auth.ErrInvalidCredentials{t.Fatalf("database failure must not be reported as invalid credentials: %v",err)}
  if _,err:=a.Refresh(context.Background(),pair.RefreshToken);err==nil||err==auth.ErrInvalidToken{t.Fatalf("database failure must not be reported as invalid refresh token: %v",err)}
 }
+
+
+func TestAuthorizedOrganizationReadsAndDuplicateMembershipInvitation(t *testing.T) {
+ a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ owner,_:=newIdentity(t,a);member,_:=newIdentity(t,a);outsider,_:=newIdentity(t,a)
+ org,err:=o.Create(ctx,owner.ID,"Read Access Workspace","read-access-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ if _,err=o.GetAuthorized(ctx,outsider.ID,org.ID);err!=organization.ErrForbidden{t.Fatalf("unauthorized organization read: %v",err)}
+ if _,err=o.MembersAuthorized(ctx,outsider.ID,org.ID);err!=organization.ErrForbidden{t.Fatalf("unauthorized member-list read: %v",err)}
+ if _,err=o.GetAuthorized(ctx,owner.ID,org.ID);err!=nil{t.Fatalf("owner organization read failed: %v",err)}
+ if _,err=o.MembersAuthorized(ctx,owner.ID,org.ID);err!=nil{t.Fatalf("owner member-list read failed: %v",err)}
+ _,firstToken,err:=o.Invite(ctx,org.ID,owner.ID,member.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,member.ID,member.Email,firstToken);err!=nil{t.Fatal(err)}
+ _,secondToken,err:=o.Invite(ctx,org.ID,owner.ID,member.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,member.ID,member.Email,secondToken);err!=organization.ErrAlreadyMember{t.Fatalf("duplicate active membership should be rejected cleanly: %v",err)}
+}

@@ -32,6 +32,8 @@ func (s *Service) UpdateAuthorized(ctx context.Context,actor,org uuid.UUID,n str
  n=strings.TrimSpace(n);if len(n)<2||len(n)>120{return Organization{},ErrValidation}
  return s.repo.UpdateAuthorized(ctx,actor,org,n)
 }
+func (s *Service) GetAuthorized(ctx context.Context,actor,org uuid.UUID)(Organization,error) { return s.repo.GetAuthorized(ctx,actor,org) }
+func (s *Service) MembersAuthorized(ctx context.Context,actor,org uuid.UUID)([]Member,error) { return s.repo.MembersAuthorized(ctx,actor,org) }
 func (s *Service) HasPermission(ctx context.Context,u,o uuid.UUID,p string)(bool,error) { return s.repo.HasPermission(ctx,u,o,p) }
 func (s *Service) Members(ctx context.Context,o uuid.UUID)([]Member,error) { return s.repo.Members(ctx,o) }
 func (s *Service) SetPermissions(ctx context.Context,actor,o,u uuid.UUID,ps []string) error {
