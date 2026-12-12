@@ -149,11 +149,28 @@ const pendingInvitation = await call(`/api/backend/v1/organizations/${created.pa
 });
 assert(pendingInvitation.status === 201, "pending invitation creation failed");
 
+const listedInvitations = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
+  token: tokens.access_token,
+});
+assert(listedInvitations.status === 200, "organization owner could not list invitations");
+const pendingRecord = listedInvitations.payload.data.find(item => item.id === pendingInvitation.payload.data.invitation.id);
+assert(pendingRecord?.status === "pending" && pendingRecord.permissions.includes("members.view"), "pending invitation status or permissions were not returned");
+
+const deniedInvitationList = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
+  token: member.tokens.access_token,
+});
+assert(deniedInvitationList.status === 403, "member without members.manage could list invitations");
+
 const revoked = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations/${pendingInvitation.payload.data.invitation.id}`, {
   method: "DELETE",
   token: tokens.access_token,
 });
 assert(revoked.status === 200 && revoked.payload.data.revoked === true, "invitation revocation failed");
+
+const revokedList = await call(`/api/backend/v1/organizations/${created.payload.data.id}/invitations`, {
+  token: tokens.access_token,
+});
+assert(revokedList.status === 200 && revokedList.payload.data.find(item => item.id === pendingInvitation.payload.data.invitation.id)?.status === "revoked", "revoked invitation status was not reflected in listing");
 
 const revokedAcceptance = await call("/api/backend/v1/organizations/invitations/accept", {
   method: "POST",
