@@ -33,7 +33,12 @@ try {
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Browser Test Workspace" }).waitFor();
 
+  // Logout must still revoke the refresh session when the access token has expired.
+  await page.evaluate(() => sessionStorage.setItem("ail_access_token", "expired-access-token"));
+  const logoutResponsePromise = page.waitForResponse(response => response.url().includes("/api/backend/v1/auth/logout"));
   await page.getByRole("button", { name: "Sign out" }).click();
+  const logoutResponse = await logoutResponsePromise;
+  if (!logoutResponse.ok()) throw new Error(`Logout failed with HTTP ${logoutResponse.status()}`);
   await page.waitForURL("**/login");
   console.log("Browser E2E passed: registration, verification, login, organization creation, and sign-out.");
 } finally {
