@@ -43,7 +43,7 @@ func (s *Service) SetPermissions(ctx context.Context,actor,o,u uuid.UUID,ps []st
 func (s *Service) RemoveMember(ctx context.Context,actor,o,u uuid.UUID) error { return s.repo.RemoveMember(ctx,actor,o,u) }
 func (s *Service) Invite(ctx context.Context,o,by uuid.UUID,email string,ps []string)(Invitation,string,error) {
  email=strings.ToLower(strings.TrimSpace(email))
- if _,e:=mail.ParseAddress(email); e!=nil || len(email)>254 { return Invitation{},"",ErrValidation }
+ parsedEmail,emailErr:=mail.ParseAddress(email);if emailErr!=nil||parsedEmail.Address!=email||parsedEmail.Name!=""||len(email)>254{return Invitation{},"",ErrValidation}
  seen:=map[string]bool{}; for _,p:=range ps { if !AllowedPermissions[p] || seen[p] { return Invitation{},"",ErrValidation }; seen[p]=true }
  raw:=make([]byte,32); if _,e:=rand.Read(raw); e!=nil { return Invitation{},"",e }
  token:=base64.RawURLEncoding.EncodeToString(raw)
