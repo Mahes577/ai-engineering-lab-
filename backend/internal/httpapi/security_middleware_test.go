@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -80,4 +81,31 @@ func TestIPRateLimiterSeparatesPeersAndDoesNotTrustForwardedHeader(t *testing.T)
 			t.Fatalf("peer %d: got %d, want 204", i, w.Code)
 		}
 	}
+}
+
+
+func TestRateLimitClientIPUsesForwardedChainOnlyFromTrustedProxy(t *testing.T) {
+    gin.SetMode(gin.TestMode)
+    trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+    req := httptest.NewRequest(http.MethodGet, "/", nil)
+    req.RemoteAddr = "10.0.0.2:443"
+    req.Header.Set("X-Forwarded-For", "198.51.100.25, 10.0.0.1")
+    c, _ := gin.CreateTestContext(httptest.NewRecorder())
+    c.Request = req
+    if got := rateLimitClientIP(c, trusted); got != "198.51.100.25" {
+        t.Fatalf("trusted proxy chain resolved to %q", got)
+    }
+}
+
+func TestRateLimitClientIPIgnoresSpoofedForwardedHeaderFromUntrustedPeer(t *testing.T) {
+    gin.SetMode(gin.TestMode)
+    trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+    req := httptest.NewRequest(http.MethodGet, "/", nil)
+    req.RemoteAddr = "198.51.100.10:443"
+    req.Header.Set("X-Forwarded-For", "203.0.113.99")
+    c, _ := gin.CreateTestContext(httptest.NewRecorder())
+    c.Request = req
+    if got := rateLimitClientIP(c, trusted); got != "198.51.100.10" {
+        t.Fatalf("untrusted forwarded header changed client identity to %q", got)
+    }
 }
