@@ -19,7 +19,7 @@ func NewService(repo *Repository,secret []byte,a,r time.Duration)*Service{return
 func NewServiceWithKeys(repo *Repository,active string,keys map[string][]byte,a,r time.Duration)*Service{cp:=make(map[string][]byte,len(keys));for id,k:=range keys{cp[id]=append([]byte(nil),k...)};return &Service{repo:repo,activeKeyID:active,verificationKeys:cp,issuer:"ai-engineering-lab",accessTTL:a,refreshTTL:r}}
 func(s *Service)Register(ctx context.Context,email,name,password string)(User,TokenPair,error){
  email=strings.ToLower(strings.TrimSpace(email));name=strings.TrimSpace(name)
- if _,e:=mail.ParseAddress(email);e!=nil||len(email)>254||len(name)<2||len(name)>100||len(password)<10||len(password)>72{return User{},TokenPair{},ErrValidation}
+ parsedEmail,emailErr:=mail.ParseAddress(email);if emailErr!=nil||parsedEmail.Address!=email||parsedEmail.Name!=""||len(email)>254||len(name)<2||len(name)>100||len(password)<10||len(password)>72{return User{},TokenPair{},ErrValidation}
  hash,e:=bcrypt.GenerateFromPassword([]byte(password),bcrypt.DefaultCost);if e!=nil{return User{},TokenPair{},e}
  now:=time.Now().UTC();uid,jti:=uuid.New(),uuid.New();expiry:=now.Add(s.refreshTTL)
  access,e:=s.sign(uid,uuid.New(),"access",now.Add(s.accessTTL));if e!=nil{return User{},TokenPair{},e}
