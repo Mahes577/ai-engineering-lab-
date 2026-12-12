@@ -25,10 +25,26 @@ func testServices(t *testing.T)(*auth.Service,*organization.Service,*pgxpool.Poo
 }
 func newIdentity(t *testing.T,a *auth.Service)(auth.User,auth.TokenPair) {
  t.Helper()
- u,pair,err:=a.Register(context.Background(),uuid.NewString()+"@example.test","Integration User","correct-horse-battery-123")
+ u,verificationToken,err:=a.Register(context.Background(),uuid.NewString()+"@example.test","Integration User","correct-horse-battery-123")
  if err!=nil { t.Fatal(err) }
- return u,pair
+ if err=a.VerifyEmail(context.Background(),verificationToken);err!=nil { t.Fatal(err) }
+ return u,auth.TokenPair{}
 }
+
+func TestEmailVerificationRequiredAndSingleUse(t *testing.T) {
+ a,_,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ email:=uuid.NewString()+"@example.test"
+ user,token,err:=a.Register(ctx,email,"Pending User","correct-horse-battery-123")
+ if err!=nil { t.Fatal(err) }
+ if user.EmailVerifiedAt!=nil { t.Fatal("new account unexpectedly verified") }
+ if _,_,err=a.Login(ctx,email,"correct-horse-battery-123");err!=auth.ErrEmailNotVerified { t.Fatalf("unverified login should be rejected, got %v",err) }
+ if err=a.VerifyEmail(ctx,token);err!=nil { t.Fatalf("verification failed: %v",err) }
+ if err=a.VerifyEmail(ctx,token);err!=auth.ErrInvalidVerificationToken { t.Fatalf("verification token reuse should fail, got %v",err) }
+ verified,_,err:=a.Login(ctx,email,"correct-horse-battery-123")
+ if err!=nil { t.Fatalf("verified account login failed: %v",err) }
+ if verified.EmailVerifiedAt==nil { t.Fatal("verified timestamp was not persisted") }
+}
+
 func TestIdentityRegistrationLoginJWTAndRefreshRotation(t *testing.T) {
  a,_,_,closeDB:=testServices(t); defer closeDB(); ctx:=context.Background()
  u,_:=newIdentity(t,a)
