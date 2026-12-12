@@ -36,20 +36,32 @@ func TestIdentityRegistrationLoginJWTAndRefreshRotation(t *testing.T) {
  if _,_,err:=a.Login(ctx,u.Email,"wrong-password"); err==nil { t.Fatal("wrong password accepted") }
  _,pair,err:=a.Login(ctx,u.Email,"correct-horse-battery-123"); if err!=nil { t.Fatal(err) }
  if _,err=a.Authenticate(pair.AccessToken);err!=nil { t.Fatalf("access token invalid: %v",err) }
+
+ // Create multiple generations so replay of an ancestor must invalidate descendants.
  next,err:=a.Refresh(ctx,pair.RefreshToken);if err!=nil { t.Fatal(err) }
- if _,err=a.Refresh(ctx,pair.RefreshToken);err==nil { t.Fatal("refresh token reused") }
- if _,err=a.Authenticate(next.AccessToken);err!=nil { t.Fatal(err) }
- if err=a.Logout(ctx,next.RefreshToken);err!=nil { t.Fatal(err) }
- if _,err=a.Refresh(ctx,next.RefreshToken);err==nil { t.Fatal("logged-out refresh token reused") }
+ newest,err:=a.Refresh(ctx,next.RefreshToken);if err!=nil { t.Fatal(err) }
+ if _,err=a.Refresh(ctx,pair.RefreshToken);err==nil { t.Fatal("rotated refresh token reuse was accepted") }
+ if _,err=a.Refresh(ctx,next.RefreshToken);err==nil { t.Fatal("replay did not invalidate the immediate descendant") }
+ if _,err=a.Refresh(ctx,newest.RefreshToken);err==nil { t.Fatal("replay did not invalidate the later descendant") }
+
+ // Ordinary logout revokes only the presented active session.
+ _,logoutPair,err:=a.Login(ctx,u.Email,"correct-horse-battery-123");if err!=nil { t.Fatal(err) }
+ if err=a.Logout(ctx,logoutPair.RefreshToken);err!=nil { t.Fatal(err) }
+ if _,err=a.Refresh(ctx,logoutPair.RefreshToken);err==nil { t.Fatal("logged-out refresh token reused") }
 }
 func TestOrganizationPermissionBoundariesAndCrossOrganizationIsolation(t *testing.T) {
  a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
  owner,_:=newIdentity(t,a);member,_:=newIdentity(t,a)
  orgA,err:=o.Create(ctx,owner.ID,"Workspace A","workspace-a-"+uuid.NewString());if err!=nil{t.Fatal(err)}
  otherOwner,_:=newIdentity(t,a);orgB,err:=o.Create(ctx,otherOwner.ID,"Workspace B","workspace-b-"+uuid.NewString());if err!=nil{t.Fatal(err)}
- _,token,err:=o.Invite(ctx,orgA.ID,owner.ID,member.Email,[]string{organization.PermissionMembersManage});if err!=nil{t.Fatal(err)}
+ _,token,err:=o.Invite(ctx,orgA.ID,owner.ID,member.Email,[]string{organization.PermissionMembersManage,organization.PermissionMembersInvite});if err!=nil{t.Fatal(err)}
  if err=o.AcceptInvitation(ctx,member.ID,member.Email,token);err!=nil{t.Fatal(err)}
+ target,_:=newIdentity(t,a)
+ _,targetToken,err:=o.Invite(ctx,orgA.ID,owner.ID,target.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,target.ID,target.Email,targetToken);err!=nil{t.Fatal(err)}
  if err=o.SetPermissions(ctx,member.ID,orgA.ID,member.ID,[]string{organization.PermissionOrganizationManage});err!=organization.ErrForbidden{t.Fatalf("self privilege escalation: %v",err)}
+ if err=o.SetPermissions(ctx,member.ID,orgA.ID,target.ID,[]string{organization.PermissionAssessmentsManage});err!=organization.ErrForbidden{t.Fatalf("member manager granted permission it did not hold: %v",err)}
+ if _,_,err=o.Invite(ctx,orgA.ID,member.ID,uuid.NewString()+"@example.test",[]string{organization.PermissionAssessmentsManage});err!=organization.ErrForbidden{t.Fatalf("member inviter granted permission it did not hold: %v",err)}
  _,tokenB,err:=o.Invite(ctx,orgB.ID,otherOwner.ID,member.Email,[]string{organization.PermissionMembersView});if err!=nil{t.Fatal(err)};if err=o.AcceptInvitation(ctx,member.ID,member.Email,tokenB);err!=nil{t.Fatal(err)}
  if err=o.SetPermissions(ctx,owner.ID,orgB.ID,member.ID,[]string{organization.PermissionMembersView});err!=organization.ErrForbidden{t.Fatalf("cross-organization permission mutation: %v",err)}
  if err=o.RemoveMember(ctx,owner.ID,orgB.ID,member.ID);err!=organization.ErrForbidden{t.Fatalf("cross-organization removal: %v",err)}
