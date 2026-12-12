@@ -49,8 +49,7 @@ paths:
         "401": {description: Invalid or reused token}
   /api/v1/auth/logout:
     post:
-      security: [{bearerAuth: []}]
-      summary: Revoke refresh token
+      summary: Revoke refresh token (refresh-token possession required)
       responses:
         "200": {description: Session revoked}
   /api/v1/users/me:
