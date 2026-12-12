@@ -57,7 +57,7 @@ func TestOrganizationPermissionBoundariesAndCrossOrganizationIsolation(t *testin
  if err=o.RemoveMember(ctx,owner.ID,orgA.ID,owner.ID);err!=organization.ErrLastManager{t.Fatalf("last manager removal: %v",err)}
 }
 func TestConcurrentManagerDemotionRetainsManager(t *testing.T) {
- a,o,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ a,o,_,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
  owner,_:=newIdentity(t,a);second,_:=newIdentity(t,a)
  org,err:=o.Create(ctx,owner.ID,"Concurrent Workspace","concurrent-"+uuid.NewString());if err!=nil{t.Fatal(err)}
  _,token,err:=o.Invite(ctx,org.ID,owner.ID,second.Email,[]string{organization.PermissionOrganizationManage,organization.PermissionMembersManage,organization.PermissionMembersInvite,organization.PermissionOrganizationView});if err!=nil{t.Fatal(err)}
@@ -73,7 +73,7 @@ func TestConcurrentManagerDemotionRetainsManager(t *testing.T) {
 }
 
 func TestInvitationRevocationPermissionsAcceptanceAndExpiration(t *testing.T) {
- a,o,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ a,o,db,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
  owner,_:=newIdentity(t,a);inviter,_:=newIdentity(t,a);invitee,_:=newIdentity(t,a);outsider,_:=newIdentity(t,a)
  org,err:=o.Create(ctx,owner.ID,"Invitation Lifecycle","invitation-"+uuid.NewString());if err!=nil{t.Fatal(err)}
  _,grant,err:=o.Invite(ctx,org.ID,owner.ID,inviter.Email,[]string{organization.PermissionMembersInvite});if err!=nil{t.Fatal(err)}
