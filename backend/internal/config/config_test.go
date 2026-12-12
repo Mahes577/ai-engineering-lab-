@@ -38,3 +38,18 @@ func TestLoadRejectsInvalidSMTPPort(t *testing.T) {
     t.Setenv("SMTP_PORT", "70000")
     if _, err := Load(); err == nil { t.Fatal("invalid SMTP port must be rejected") }
 }
+
+
+func TestLoadTrustedProxyCIDRs(t *testing.T) {
+    validEnv(t)
+    t.Setenv("TRUSTED_PROXY_CIDRS", "10.0.0.0/8, 2001:db8:1234::/48")
+    c, err := Load()
+    if err != nil { t.Fatal(err) }
+    if len(c.TrustedProxyCIDRs) != 2 { t.Fatalf("expected 2 trusted proxy CIDRs, got %d", len(c.TrustedProxyCIDRs)) }
+}
+
+func TestLoadRejectsInvalidTrustedProxyCIDR(t *testing.T) {
+    validEnv(t)
+    t.Setenv("TRUSTED_PROXY_CIDRS", "not-a-cidr")
+    if _, err := Load(); err == nil { t.Fatal("invalid trusted proxy CIDR must be rejected") }
+}
