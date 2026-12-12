@@ -1,5 +1,5 @@
 package httpapi
-import("errors";"net/http";"strings";"github.com/Mahes577/ai-engineering-lab-/backend/internal/auth";"github.com/gin-gonic/gin")
+import("errors";"strings";"github.com/Mahes577/ai-engineering-lab-/backend/internal/auth";"github.com/gin-gonic/gin")
 type registerRequest struct{Email string `json:"email" binding:"required,email,max=254"`;DisplayName string `json:"display_name" binding:"required,min=2,max=100"`;Password string `json:"password" binding:"required,min=10,max=72"`}
 type loginRequest struct{Email string `json:"email" binding:"required,email,max=254"`;Password string `json:"password" binding:"required,min=1,max=72"`}
 type refreshRequest struct{RefreshToken string `json:"refresh_token" binding:"required"`}
