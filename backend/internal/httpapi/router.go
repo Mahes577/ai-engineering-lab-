@@ -27,11 +27,17 @@ func NewRouter(cfg config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engin
 	o := organization.NewService(organization.NewRepository(db))
 	api := r.Group("/api/v1")
 	api.Use(requestBodyLimit())
-	api.POST("/auth/register", newIPRateLimiter(5, time.Minute, cfg.TrustedProxyCIDRs).middleware(), registerHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
-	api.POST("/auth/verify-email", newIPRateLimiter(10, time.Minute, cfg.TrustedProxyCIDRs).middleware(), verifyEmailHandler(a))
-	api.POST("/auth/resend-verification", newIPRateLimiter(3, time.Minute, cfg.TrustedProxyCIDRs).middleware(), resendVerificationHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
-	api.POST("/auth/login", newIPRateLimiter(5, time.Minute, cfg.TrustedProxyCIDRs).middleware(), loginHandler(a))
-	api.POST("/auth/refresh", newIPRateLimiter(30, time.Minute, cfg.TrustedProxyCIDRs).middleware(), refreshHandler(a))
+	// Keep production limits strict while allowing deterministic multi-account
+	// browser/API suites to exercise full auth lifecycles in the test environment.
+	authLimit := func(productionLimit int) int {
+		if cfg.Environment == "test" { return 100 }
+		return productionLimit
+	}
+	api.POST("/auth/register", newIPRateLimiter(authLimit(5), time.Minute, cfg.TrustedProxyCIDRs).middleware(), registerHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
+	api.POST("/auth/verify-email", newIPRateLimiter(authLimit(10), time.Minute, cfg.TrustedProxyCIDRs).middleware(), verifyEmailHandler(a))
+	api.POST("/auth/resend-verification", newIPRateLimiter(authLimit(3), time.Minute, cfg.TrustedProxyCIDRs).middleware(), resendVerificationHandler(a, emailSender, cfg.AppBaseURL, cfg.Environment == "production"))
+	api.POST("/auth/login", newIPRateLimiter(authLimit(5), time.Minute, cfg.TrustedProxyCIDRs).middleware(), loginHandler(a))
+	api.POST("/auth/refresh", newIPRateLimiter(authLimit(30), time.Minute, cfg.TrustedProxyCIDRs).middleware(), refreshHandler(a))
 	// Possession of the refresh token is sufficient to revoke that session.
 	// Do not require an unexpired access token: otherwise logout fails precisely
 	// when the access token expires and leaves the refresh session active.
