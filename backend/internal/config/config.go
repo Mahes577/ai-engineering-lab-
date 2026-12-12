@@ -78,6 +78,8 @@ func Load() (Config, error) {
         return Config{}, fmt.Errorf("APP_BASE_URL must be an absolute HTTP(S) URL")
     }
     if c.Environment == "production" {
+        sslMode := databaseURL.Query().Get("sslmode")
+        if sslMode != "require" && sslMode != "verify-ca" && sslMode != "verify-full" { return Config{}, fmt.Errorf("DATABASE_URL must enable TLS in production (sslmode=require, verify-ca, or verify-full)") }
         if c.SMTPHost == "" || c.SMTPFrom == "" { return Config{}, fmt.Errorf("SMTP_HOST and SMTP_FROM are required in production") }
         if appURL.Scheme != "https" { return Config{}, fmt.Errorf("APP_BASE_URL must use HTTPS in production") }
     }
