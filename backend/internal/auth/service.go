@@ -65,6 +65,22 @@ func (s *Service) Register(ctx context.Context, email, name, password string) (U
     return user, token, nil
 }
 
+
+func (s *Service) ResendVerification(ctx context.Context, email string) (User, string, bool, error) {
+    email = strings.ToLower(strings.TrimSpace(email))
+    parsed, err := mail.ParseAddress(email)
+    if err != nil || parsed.Address != email || parsed.Name != "" || len(email) > 254 {
+        return User{}, "", false, ErrValidation
+    }
+    raw := make([]byte, 32)
+    if _, err = rand.Read(raw); err != nil { return User{}, "", false, err }
+    token := base64.RawURLEncoding.EncodeToString(raw)
+    digest := sha256.Sum256([]byte(token))
+    user, created, err := s.repo.CreateVerificationTokenForEmail(ctx, email, digest[:], time.Now().UTC().Add(24*time.Hour))
+    if err != nil || !created { return User{}, "", false, err }
+    return user, token, true, nil
+}
+
 func (s *Service) VerifyEmail(ctx context.Context, token string) error {
     if len(token) < 32 || len(token) > 128 { return ErrInvalidVerificationToken }
     digest := sha256.Sum256([]byte(token))
