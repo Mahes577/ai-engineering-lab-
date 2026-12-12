@@ -1,3 +1,71 @@
 package integration
-import("context";"os";"testing";"time";"github.com/Mahes577/ai-engineering-lab-/backend/internal/auth";"github.com/Mahes577/ai-engineering-lab-/backend/internal/database";"github.com/Mahes577/ai-engineering-lab-/backend/internal/organization";"github.com/google/uuid")
-func TestIdentityOrganizationFlow(t *testing.T){dsn:=os.Getenv("TEST_DATABASE_URL");if dsn==""{t.Skip("TEST_DATABASE_URL is not set; PostgreSQL integration test skipped")};ctx:=context.Background();db,e:=database.NewPool(ctx,dsn);if e!=nil{t.Fatal(e)};defer db.Close();a:=auth.NewService(auth.NewRepository(db),[]byte("integration-test-secret-32-bytes-long"),15*time.Minute,24*time.Hour);orgSvc:=organization.NewService(organization.NewRepository(db));suffix:=uuid.NewString();owner,_,e:=a.Register(ctx,"owner-"+suffix+"@example.test","Workspace Owner","correct-horse-battery-123");if e!=nil{t.Fatal(e)};member,_,e:=a.Register(ctx,"member-"+suffix+"@example.test","Workspace Member","correct-horse-battery-456");if e!=nil{t.Fatal(e)};org,e:=orgSvc.Create(ctx,owner.ID,"Integration Workspace","workspace-"+suffix);if e!=nil{t.Fatal(e)};yes,e:=orgSvc.HasPermission(ctx,owner.ID,org.ID,organization.PermissionOrganizationManage);if e!=nil||!yes{t.Fatalf("owner permission %v %v",yes,e)};yes,e=orgSvc.HasPermission(ctx,member.ID,org.ID,organization.PermissionMembersView);if e!=nil||yes{t.Fatalf("nonmember permission %v %v",yes,e)};_,token,e:=orgSvc.Invite(ctx,org.ID,owner.ID,member.Email,[]string{organization.PermissionOrganizationView,organization.PermissionMembersView});if e!=nil{t.Fatal(e)};if e=orgSvc.AcceptInvitation(ctx,member.ID,member.Email,token);e!=nil{t.Fatal(e)};yes,e=orgSvc.HasPermission(ctx,member.ID,org.ID,organization.PermissionMembersView);if e!=nil||!yes{t.Fatalf("invited permission %v %v",yes,e)};if e=orgSvc.AcceptInvitation(ctx,member.ID,member.Email,token);e==nil{t.Fatal("invitation token reused")}}
+
+import (
+ "context"
+ "os"
+ "sync"
+ "testing"
+ "time"
+
+ "github.com/Mahes577/ai-engineering-lab-/backend/internal/auth"
+ "github.com/Mahes577/ai-engineering-lab-/backend/internal/database"
+ "github.com/Mahes577/ai-engineering-lab-/backend/internal/organization"
+ "github.com/google/uuid"
+)
+
+func testServices(t *testing.T)(*auth.Service,*organization.Service,func()) {
+ t.Helper()
+ dsn:=os.Getenv("TEST_DATABASE_URL")
+ if dsn=="" { t.Skip("TEST_DATABASE_URL is not set; PostgreSQL integration test skipped") }
+ db,err:=database.NewPool(context.Background(),dsn); if err!=nil { t.Fatal(err) }
+ a:=auth.NewService(auth.NewRepository(db),[]byte("integration-test-secret-32-bytes-long"),15*time.Minute,24*time.Hour)
+ o:=organization.NewService(organization.NewRepository(db))
+ return a,o,db.Close
+}
+func newIdentity(t *testing.T,a *auth.Service)(auth.User,auth.TokenPair) {
+ t.Helper()
+ u,pair,err:=a.Register(context.Background(),uuid.NewString()+"@example.test","Integration User","correct-horse-battery-123")
+ if err!=nil { t.Fatal(err) }
+ return u,pair
+}
+func TestIdentityRegistrationLoginJWTAndRefreshRotation(t *testing.T) {
+ a,_,closeDB:=testServices(t); defer closeDB(); ctx:=context.Background()
+ u,_:=newIdentity(t,a)
+ if _,_,err:=a.Login(ctx,u.Email,"correct-horse-battery-123"); err!=nil { t.Fatalf("login failed: %v",err) }
+ if _,_,err:=a.Login(ctx,u.Email,"wrong-password"); err==nil { t.Fatal("wrong password accepted") }
+ _,pair,err:=a.Login(ctx,u.Email,"correct-horse-battery-123"); if err!=nil { t.Fatal(err) }
+ if _,err=a.Authenticate(pair.AccessToken);err!=nil { t.Fatalf("access token invalid: %v",err) }
+ next,err:=a.Refresh(ctx,pair.RefreshToken);if err!=nil { t.Fatal(err) }
+ if _,err=a.Refresh(ctx,pair.RefreshToken);err==nil { t.Fatal("refresh token reused") }
+ if _,err=a.Authenticate(next.AccessToken);err!=nil { t.Fatal(err) }
+ if err=a.Logout(ctx,next.RefreshToken);err!=nil { t.Fatal(err) }
+ if _,err=a.Refresh(ctx,next.RefreshToken);err==nil { t.Fatal("logged-out refresh token reused") }
+}
+func TestOrganizationPermissionBoundariesAndCrossOrganizationIsolation(t *testing.T) {
+ a,o,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ owner,_:=newIdentity(t,a);member,_:=newIdentity(t,a)
+ orgA,err:=o.Create(ctx,owner.ID,"Workspace A","workspace-a-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ orgB,err:=o.Create(ctx,owner.ID,"Workspace B","workspace-b-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ _,token,err:=o.Invite(ctx,orgA.ID,owner.ID,member.Email,[]string{organization.PermissionMembersManage});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,member.ID,member.Email,token);err!=nil{t.Fatal(err)}
+ if err=o.SetPermissions(ctx,member.ID,orgA.ID,member.ID,[]string{organization.PermissionOrganizationManage});err!=organization.ErrForbidden{t.Fatalf("self privilege escalation: %v",err)}
+ if err=o.SetPermissions(ctx,owner.ID,orgB.ID,member.ID,[]string{organization.PermissionMembersView});err!=organization.ErrForbidden{t.Fatalf("cross-organization permission mutation: %v",err)}
+ if err=o.RemoveMember(ctx,owner.ID,orgB.ID,member.ID);err!=organization.ErrForbidden{t.Fatalf("cross-organization removal: %v",err)}
+ if _,_,err=o.Invite(ctx,orgA.ID,member.ID,uuid.NewString()+"@example.test",[]string{organization.PermissionOrganizationManage});err!=organization.ErrForbidden{t.Fatalf("non-manager privileged invitation: %v",err)}
+ if err=o.RemoveMember(ctx,owner.ID,orgA.ID,owner.ID);err!=organization.ErrLastManager{t.Fatalf("last manager removal: %v",err)}
+}
+func TestConcurrentManagerDemotionRetainsManager(t *testing.T) {
+ a,o,closeDB:=testServices(t);defer closeDB();ctx:=context.Background()
+ owner,_:=newIdentity(t,a);second,_:=newIdentity(t,a)
+ org,err:=o.Create(ctx,owner.ID,"Concurrent Workspace","concurrent-"+uuid.NewString());if err!=nil{t.Fatal(err)}
+ _,token,err:=o.Invite(ctx,org.ID,owner.ID,second.Email,[]string{organization.PermissionOrganizationManage,organization.PermissionMembersManage,organization.PermissionMembersInvite,organization.PermissionOrganizationView});if err!=nil{t.Fatal(err)}
+ if err=o.AcceptInvitation(ctx,second.ID,second.Email,token);err!=nil{t.Fatal(err)}
+ var wg sync.WaitGroup;results:=make(chan error,2)
+ for _,id:=range []uuid.UUID{owner.ID,second.ID} { wg.Add(1);go func(target uuid.UUID){defer wg.Done();results<-o.SetPermissions(ctx,target,org.ID,target,[]string{organization.PermissionMembersManage,organization.PermissionMembersInvite})}(id) }
+ wg.Wait();close(results);success,lastManager:=0,0
+ for err:=range results { if err==nil {success++} else if err==organization.ErrLastManager {lastManager++} else {t.Fatalf("unexpected concurrent demotion result: %v",err)} }
+ if success!=1||lastManager!=1 {t.Fatalf("expected one demotion and one rejection; success=%d lastManager=%d",success,lastManager)}
+ firstIsManager,err:=o.HasPermission(ctx,owner.ID,org.ID,organization.PermissionOrganizationManage);if err!=nil{t.Fatal(err)}
+ secondIsManager,err:=o.HasPermission(ctx,second.ID,org.ID,organization.PermissionOrganizationManage);if err!=nil{t.Fatal(err)}
+ if firstIsManager==secondIsManager {t.Fatalf("exactly one manager must remain; owner=%v second=%v",firstIsManager,secondIsManager)}
+}
