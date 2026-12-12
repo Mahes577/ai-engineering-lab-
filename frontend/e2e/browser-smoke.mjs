@@ -114,8 +114,12 @@ try {
   await page.getByText("A replacement invitation was created and the previous link was revoked. Copy the new link below.").waitFor();
   const replacementLink = await page.getByLabel("Invitation link").inputValue();
   if (!replacementLink.includes("token=")) throw new Error("Missing replacement invitation token");
+  await page.getByLabel("Invitation status").selectOption("all");
+  await page.locator("tr").filter({ hasText: pendingEmail }).filter({ hasText: "revoked" }).getByText("revoked", { exact: true }).waitFor();
+  const replacementRow = page.locator("tr").filter({ hasText: pendingEmail }).filter({ hasText: "pending" });
+  await replacementRow.getByText("pending", { exact: true }).waitFor();
   page.once("dialog", dialog => dialog.accept());
-  await pendingRow.getByRole("button", { name: "Revoke" }).click();
+  await replacementRow.getByRole("button", { name: "Revoke" }).click();
   await page.getByLabel("Invitation status").selectOption("all");
   await page.locator("tr").filter({ hasText: pendingEmail }).getByText("revoked", { exact: true }).waitFor();
 
