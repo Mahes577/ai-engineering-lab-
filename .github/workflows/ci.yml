@@ -148,5 +148,13 @@ jobs:
           cat /tmp/ail-frontend.log
           exit 1
         working-directory: frontend
-      - name: Exercise real auth and organization workflows through the frontend proxy
+      - name: Exercise API workflows through the frontend proxy
         run: node scripts/e2e-smoke.mjs
+      - name: Install Playwright browser test runtime
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.57.0
+          npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Run browser-level registration and workspace smoke test
+        run: node e2e/browser-smoke.mjs
+        working-directory: frontend
