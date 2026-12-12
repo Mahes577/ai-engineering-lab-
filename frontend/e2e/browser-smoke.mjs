@@ -110,6 +110,10 @@ try {
   await page.getByLabel("Invitation status").selectOption("pending");
   const pendingRow = page.locator("tr").filter({ hasText: pendingEmail });
   await pendingRow.getByText("pending", { exact: true }).waitFor();
+  await pendingRow.getByRole("button", { name: "Reissue link" }).click();
+  await page.getByText("A replacement invitation was created and the previous link was revoked. Copy the new link below.").waitFor();
+  const replacementLink = await page.getByLabel("Invitation link").inputValue();
+  if (!replacementLink.includes("token=")) throw new Error("Missing replacement invitation token");
   page.once("dialog", dialog => dialog.accept());
   await pendingRow.getByRole("button", { name: "Revoke" }).click();
   await page.getByLabel("Invitation status").selectOption("all");
