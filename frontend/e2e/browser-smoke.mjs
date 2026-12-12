@@ -37,6 +37,7 @@ try {
   await page.getByRole("link", { name: "Organizations" }).first().click();
   await page.getByRole("heading", { name: "Organizations" }).waitFor();
   await page.getByLabel("Organization name").fill(organizationName);
+  await page.getByLabel("Workspace slug").fill("browser-test-workspace");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: organizationName }).waitFor();
   await page.getByRole("link", { name: "Open workspace" }).click();
