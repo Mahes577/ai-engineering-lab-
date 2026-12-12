@@ -15,6 +15,18 @@ func(r *Repository)CreateUserWithVerificationToken(ctx context.Context,id uuid.U
  if e=tx.Commit(ctx);e!=nil{return User{},e};return u,nil
 }
 
+
+func(r *Repository)CreateVerificationTokenForEmail(ctx context.Context,email string,tokenHash []byte,expiry time.Time)(User,bool,error){
+ tx,e:=r.db.Begin(ctx);if e!=nil{return User{},false,e};defer tx.Rollback(ctx)
+ var u User
+ e=tx.QueryRow(ctx,`SELECT id,email,display_name,email_verified_at,created_at,updated_at FROM users WHERE email=$1 FOR UPDATE`,email).Scan(&u.ID,&u.Email,&u.DisplayName,&u.EmailVerifiedAt,&u.CreatedAt,&u.UpdatedAt)
+ if errors.Is(e,pgx.ErrNoRows){return User{},false,nil};if e!=nil{return User{},false,e}
+ if u.EmailVerifiedAt!=nil{return User{},false,nil}
+ if _,e=tx.Exec(ctx,`UPDATE email_verification_tokens SET revoked_at=NOW() WHERE user_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL`,u.ID);e!=nil{return User{},false,e}
+ if _,e=tx.Exec(ctx,`INSERT INTO email_verification_tokens(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,$4)`,uuid.New(),u.ID,tokenHash,expiry);e!=nil{return User{},false,e}
+ if e=tx.Commit(ctx);e!=nil{return User{},false,e};return u,true,nil
+}
+
 func(r *Repository)VerifyEmailToken(ctx context.Context,tokenHash []byte)error{
  tx,e:=r.db.Begin(ctx);if e!=nil{return e};defer tx.Rollback(ctx)
  var id,userID uuid.UUID
