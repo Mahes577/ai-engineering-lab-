@@ -109,11 +109,11 @@ try {
   await page.getByLabel("Search invitations").fill(pendingEmail);
   await page.getByLabel("Invitation status").selectOption("pending");
   const pendingRow = page.locator("tr").filter({ hasText: pendingEmail });
-  await pendingRow.getByText("pending").waitFor();
+  await pendingRow.getByText("pending", { exact: true }).waitFor();
   page.once("dialog", dialog => dialog.accept());
   await pendingRow.getByRole("button", { name: "Revoke" }).click();
   await page.getByLabel("Invitation status").selectOption("all");
-  await page.locator("tr").filter({ hasText: pendingEmail }).getByText("revoked").waitFor();
+  await page.locator("tr").filter({ hasText: pendingEmail }).getByText("revoked", { exact: true }).waitFor();
 
   // Expired access tokens must still be refreshable and logout must revoke the session.
   await page.evaluate(() => sessionStorage.setItem("ail_access_token", "expired-access-token"));
