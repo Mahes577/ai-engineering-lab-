@@ -86,3 +86,67 @@ jobs:
         run: npm run typecheck
       - name: Build frontend
         run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: ai_engineering_lab_e2e
+          POSTGRES_USER: ail
+          POSTGRES_PASSWORD: ci_e2e_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ail -d ai_engineering_lab_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://ail:ci_e2e_password@localhost:5432/ai_engineering_lab_e2e?sslmode=disable
+      APP_ENV: test
+      API_PORT: "8080"
+      JWT_ACTIVE_KID: ci-e2e-2026
+      JWT_SIGNING_KEYS_JSON: '{"ci-e2e-2026":"3031323334353637383961626364656630313233343536373839616263646566"}'
+      APP_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Apply database migrations
+        run: go run ./cmd/migrate up
+        working-directory: backend
+      - name: Build and start API
+        run: |
+          go build -o /tmp/ail-api ./cmd/api
+          DATABASE_URL="$DATABASE_URL" APP_ENV="$APP_ENV" API_PORT="$API_PORT" JWT_ACTIVE_KID="$JWT_ACTIVE_KID" JWT_SIGNING_KEYS_JSON="$JWT_SIGNING_KEYS_JSON" APP_BASE_URL="$APP_BASE_URL" /tmp/ail-api > /tmp/ail-api.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/health >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/ail-api.log
+          exit 1
+        working-directory: backend
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
+      - name: Start frontend
+        run: |
+          BACKEND_API_URL=http://127.0.0.1:8080 npm run start -- --hostname 127.0.0.1 > /tmp/ail-frontend.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/ail-frontend.log
+          exit 1
+        working-directory: frontend
+      - name: Exercise real auth and organization workflows through the frontend proxy
+        run: node scripts/e2e-smoke.mjs
